@@ -1,0 +1,24 @@
+---
+# Example inventory. Copy to inventory/hosts.yml and adapt.
+all:
+  children:
+    local_rag:
+      hosts:
+        rag01.example.org:
+          ansible_user: admin
+      vars:
+        # Wheel built from the repository: python3 -m pip wheel --no-deps -w dist/ .
+        local_rag_package_wheel: "{{ playbook_dir }}/../../dist/local_rag_platform-0.1.0-py3-none-any.whl"
+        local_rag_extras: [server, mcp]
+        local_rag_llm_base_url: http://127.0.0.1:11434/v1
+        local_rag_llm_model: qwen2.5:0.5b
+        local_rag_collections:
+          docs:
+            path: /srv/local-rag/docs
+            groups: [public]
+            include: ["**/*.md", "**/*.pdf"]
+            exclude: ["**/.git/**"]
+            schedule: daily
+    local_rag_monitoring:
+      hosts:
+        rag01.example.org:

@@ -1,0 +1,6 @@
+---
+# PROMETHEUS_ARGS is read by prometheus.service from /etc/conf.d/prometheus.
+local_rag_monitoring_packages: [prometheus, prometheus-node-exporter]
+local_rag_monitoring_services: [prometheus, prometheus-node-exporter]
+local_rag_monitoring_args_file: /etc/conf.d/prometheus
+local_rag_monitoring_args_var: PROMETHEUS_ARGS

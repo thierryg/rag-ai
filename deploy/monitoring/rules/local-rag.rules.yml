@@ -1,0 +1,216 @@
+# Prometheus rules for local-rag. Metrics: docs/architecture/CONTRACTS.md §5 (frozen names).
+# Threshold rationale: docs/chapters/22-monitoring.md. Tests: deploy/monitoring/tests/.
+#
+# Assumption on the "route" label: it carries the route template ("/api/v1/ask"), not the
+# raw URL. Streaming (SSE) routes are left out of HTTP latency alerts: their duration is
+# the whole generation, which the LLM latency alert already covers.
+
+groups:
+  - name: local-rag.recording
+    interval: 30s
+    rules:
+      - record: local_rag:http_requests:rate5m
+        expr: sum by (route, status) (rate(local_rag_http_requests_total[5m]))
+
+      - record: local_rag:http_errors:ratio_rate5m
+        expr: |
+          sum(rate(local_rag_http_requests_total{status=~"5.."}[5m]))
+            /
+          sum(rate(local_rag_http_requests_total[5m]))
+
+      - record: local_rag:http_request_duration_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (le, route) (rate(local_rag_http_request_duration_seconds_bucket[5m])))
+
+      - record: local_rag:retrieval_duration_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (le, mode) (rate(local_rag_retrieval_duration_seconds_bucket[5m])))
+
+      - record: local_rag:llm_request_duration_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (le, model) (rate(local_rag_llm_request_duration_seconds_bucket[5m])))
+
+      - record: local_rag:answers_without_sources:ratio_rate1h
+        expr: |
+          sum(rate(local_rag_answers_without_sources_total[1h]))
+            /
+          sum(rate(local_rag_http_requests_total{route=~"/api/v1/ask|/v1/chat/completions", status=~"2.."}[1h]))
+
+  - name: local-rag.alerts
+    rules:
+      - alert: LocalRagApiDown
+        expr: up{job="local-rag-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "local-rag API unreachable from Prometheus"
+          description: "Target {{ $labels.instance }} has not answered for 2 min. Check journalctl -u local-rag-api."
+          runbook: "docs/chapters/22-monitoring.md#api-unreachable"
+
+      - alert: LocalRagLlmUnreachable
+        expr: sum by (model) (increase(local_rag_llm_errors_total{kind=~"unreachable|timeout"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LLM server unreachable or timing out ({{ $labels.model }})"
+          description: "{{ $value | printf \"%.0f\" }} unreachable/timeout errors over 5 min, continuously for 5 min."
+          runbook: "docs/chapters/22-monitoring.md#llm-unreachable"
+
+      - alert: LocalRagLlmProtocolErrors
+        expr: sum by (model, kind) (increase(local_rag_llm_errors_total{kind=~"http|format"}[15m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM responses failing ({{ $labels.kind }}, {{ $labels.model }})"
+          description: "More than 5 {{ $labels.kind }} errors in 15 min: missing model, context limit or unexpected format."
+          runbook: "docs/chapters/22-monitoring.md#llm-unreachable"
+
+      - alert: LocalRagHighErrorRate
+        expr: |
+          local_rag:http_errors:ratio_rate5m > 0.05
+            and
+          sum(rate(local_rag_http_requests_total[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5% of HTTP responses are 5xx"
+          description: "5xx ratio: {{ $value | humanizePercentage }} over 5 min, for 10 min."
+          runbook: "docs/chapters/22-monitoring.md#error-rate"
+
+      - alert: LocalRagSearchLatencyHigh
+        expr: local_rag:http_request_duration_seconds:p95_5m{route="/api/v1/search"} > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "/api/v1/search p95 above 2 s"
+          description: "p95 = {{ $value | humanizeDuration }}. Retrieval alone (no LLM) should stay well under 2 s."
+          runbook: "docs/chapters/22-monitoring.md#latency"
+
+      - alert: LocalRagLlmLatencyHigh
+        expr: local_rag:llm_request_duration_seconds:p95_5m > 240
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM call p95 above 240 s ({{ $labels.model }})"
+          description: "Close to the default llm.timeout_s = 300 s: timeouts are imminent."
+          runbook: "docs/chapters/22-monitoring.md#latency"
+
+      - alert: LocalRagContextTruncationSuspected
+        expr: sum by (model) (increase(local_rag_context_truncation_suspected_total[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Silent context truncation suspected ({{ $labels.model }})"
+          description: "prompt_tokens equal to a default context size: check num_ctx / --ctx-size and llm.context_window."
+          runbook: "docs/chapters/22-monitoring.md#context-truncation"
+
+      - alert: LocalRagAnswersWithoutSources
+        expr: |
+          local_rag:answers_without_sources:ratio_rate1h > 0.3
+            and
+          sum(rate(local_rag_http_requests_total{route=~"/api/v1/ask|/v1/chat/completions", status=~"2.."}[1h])) * 3600 >= 20
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 30% of answers have no source"
+          description: "1 h ratio: {{ $value | humanizePercentage }}. Empty or stale index, overly strict ACLs, or out-of-corpus questions."
+          runbook: "docs/chapters/22-monitoring.md#answers-without-sources"
+
+      - alert: LocalRagIndexStale
+        expr: time() - local_rag_index_last_success_timestamp_seconds > 26 * 3600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Collection {{ $labels.collection }} not reindexed for more than 26 h"
+          description: "Last success {{ $value | humanizeDuration }} ago. Check systemctl status local-rag-index.timer."
+          runbook: "docs/chapters/22-monitoring.md#stale-index"
+
+      - alert: LocalRagIndexEmpty
+        expr: local_rag_index_chunks == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Collection {{ $labels.collection }} is empty"
+          description: "No chunk indexed: missing path, read permissions (ProtectHome) or include/exclude filters."
+          runbook: "docs/chapters/22-monitoring.md#stale-index"
+
+  - name: local-rag.host
+    rules:
+      - alert: HostDiskAlmostFull
+        expr: |
+          (
+            node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs"}
+              /
+            node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs"}
+          ) < 0.10
+          and on (instance, device, mountpoint)
+          node_filesystem_readonly == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 10% free space on {{ $labels.mountpoint }}"
+          description: "Free space: {{ $value | humanizePercentage }}. The SQLite index, its backups and the models often share this volume."
+          runbook: "docs/chapters/22-monitoring.md#disk"
+
+      - alert: HostDiskWillFillIn24h
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs"}[6h], 24 * 3600) < 0
+          and on (instance, device, mountpoint)
+          node_filesystem_readonly == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mountpoint }} will be full within 24 h (6 h trend)"
+          runbook: "docs/chapters/22-monitoring.md#disk"
+
+      - alert: HostMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 5% memory available"
+          description: "OOM risk for the LLM server (model weights and KV cache in RAM)."
+          runbook: "docs/chapters/22-monitoring.md#memory"
+
+      - alert: ExporterDown
+        expr: up{job=~"node|nvidia-gpu|dcgm"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Exporter {{ $labels.job }} unreachable ({{ $labels.instance }})"
+          runbook: "docs/chapters/22-monitoring.md#exporters"
+
+  - name: local-rag.gpu
+    rules:
+      # nvidia_gpu_exporter (nvidia_smi_*) or DCGM exporter (DCGM_FI_*): only one family is present.
+      - alert: GpuMemoryAlmostFull
+        expr: |
+          (nvidia_smi_memory_used_bytes / nvidia_smi_memory_total_bytes > 0.95)
+            or
+          (DCGM_FI_DEV_FB_USED_BYTES / DCGM_FI_DEV_FB_CAPACITY_BYTES > 0.95)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU memory more than 95% used"
+          description: "Usage: {{ $value | humanizePercentage }}. A second model (embeddings, reranker) or a longer context will cause an OOM or offloading to system RAM."
+          runbook: "docs/chapters/22-monitoring.md#gpu"
+
+      - alert: GpuTemperatureHigh
+        expr: (nvidia_smi_temperature_gpu > 85) or (DCGM_FI_DEV_GPU_TEMP_CELSIUS > 85)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU above 85 °C"
+          description: "Temperature {{ $value }} °C. Compare with \"GPU Slowdown Temp\" from nvidia-smi -q -d TEMPERATURE and adjust the threshold."
+          runbook: "docs/chapters/22-monitoring.md#gpu"

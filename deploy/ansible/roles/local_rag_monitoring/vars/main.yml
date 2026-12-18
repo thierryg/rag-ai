@@ -1,0 +1,4 @@
+---
+# Files shipped in the repository (deploy/monitoring).
+local_rag_monitoring_src_dir: "{{ role_path }}/../../../monitoring"
+local_rag_monitoring_promtool: /usr/bin/promtool

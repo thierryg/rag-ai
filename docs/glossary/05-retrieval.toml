@@ -1,0 +1,210 @@
+[[term]]
+name = "Retrieval"
+aliases = ["Information retrieval", "First-stage retrieval"]
+definition = "Stage of a RAG system that returns, for a query, an ordered list of candidate passages drawn from an indexed corpus."
+see_also = ["Reranking", "Hybrid Search"]
+
+[[term]]
+name = "Dense Retrieval"
+aliases = ["Dense search", "Vector search"]
+definition = "Retrieval that represents the query and passages as continuous vectors produced by a neural encoder and ranks passages by dot product or cosine."
+see_also = ["Bi-encoder", "DPR", "Approximate Nearest Neighbor"]
+
+[[term]]
+name = "Sparse Retrieval"
+aliases = ["Lexical retrieval", "Sparse search"]
+definition = "Retrieval based on vocabulary-sized vectors that are almost entirely zero, evaluated through an inverted index. Includes BM25 and learned sparse models such as SPLADE."
+see_also = ["BM25", "SPLADE", "Inverted index"]
+
+[[term]]
+name = "BM25"
+aliases = ["Okapi BM25"]
+definition = "Lexical scoring function from the Probabilistic Relevance Framework that combines IDF, term-frequency saturation (k1), and length normalization (b)."
+see_also = ["Sparse Retrieval", "BM25 RAG"]
+
+[[term]]
+name = "BM25 RAG"
+aliases = ["Lexical RAG"]
+definition = "RAG pipeline whose only retriever is BM25. An engineering pattern that works well for identifiers, codes, and rare terms, with no GPU."
+see_also = ["BM25", "Hybrid RAG"]
+
+[[term]]
+name = "SPLADE"
+aliases = ["Sparse Lexical and Expansion Model"]
+definition = "Learned sparse model that uses BERT's MLM head to weight terms and expand the query and document with absent terms, while remaining compatible with an inverted index."
+see_also = ["Sparse Retrieval"]
+
+[[term]]
+name = "Inverted index"
+aliases = ["Postings"]
+definition = "Structure that maps each term to the list of documents containing it, with frequencies and positions; the foundation of lexical retrieval."
+see_also = ["BM25", "WAND"]
+
+[[term]]
+name = "WAND"
+aliases = ["Block-Max WAND", "Weak AND"]
+definition = "Inverted-index traversal algorithms that skip documents unable to enter the top-k by using upper bounds on scores."
+see_also = ["Inverted index"]
+
+[[term]]
+name = "Bi-encoder"
+aliases = ["Dual encoder", "Siamese encoder"]
+definition = "Architecture that encodes the query and the passage separately; passage vectors are precomputed, which makes search fast but without fine-grained interaction between the two texts."
+see_also = ["Cross-encoder", "Dense Retrieval"]
+
+[[term]]
+name = "Cross-encoder"
+aliases = ["Cross-encoder reranker"]
+definition = "Model that jointly encodes the query-passage pair and outputs a relevance score; precise but expensive, so it is reserved for reranking a small number of candidates."
+see_also = ["Reranking", "monoBERT", "Bi-encoder"]
+
+[[term]]
+name = "DPR"
+aliases = ["Dense Passage Retrieval"]
+definition = "Dense retriever by Karpukhin et al. (2020) with two BERT encoders, trained contrastively with in-batch negatives and hard negatives mined from BM25."
+see_also = ["Dense Retrieval", "In-batch negatives"]
+
+[[term]]
+name = "Sentence-BERT"
+aliases = ["SBERT"]
+definition = "Siamese network on top of BERT with pooling, trained to produce sentence embeddings comparable by cosine; the foundation of modern bi-encoders."
+see_also = ["Bi-encoder"]
+
+[[term]]
+name = "E5"
+aliases = ["EmbEddings from bidirEctional Encoder rEpresentations"]
+definition = "Family of embedding models pre-trained with weakly supervised contrastive learning, using the asymmetric query: and passage: prefixes."
+see_also = ["Asymmetric prefixes", "Dense Retrieval"]
+
+[[term]]
+name = "BGE-M3"
+aliases = ["M3-Embedding"]
+definition = "Multilingual embedding model that produces dense, lexical sparse, and multi-vector representations at once, over long inputs."
+see_also = ["Dense Retrieval", "Late Interaction"]
+
+[[term]]
+name = "InfoNCE"
+aliases = ["Contrastive loss"]
+definition = "Contrastive loss function that maximizes the score of the positive pair relative to the negatives through a temperature-scaled softmax."
+see_also = ["In-batch negatives", "Hard negatives"]
+
+[[term]]
+name = "In-batch negatives"
+definition = "Contrastive training technique that reuses the positive passages of the other queries in the batch as negatives, at no extra compute cost."
+see_also = ["InfoNCE", "Hard negatives"]
+
+[[term]]
+name = "Hard negatives"
+definition = "Passages that are close to the query but not relevant, for example drawn from BM25, added to training to sharpen the model's discrimination."
+see_also = ["In-batch negatives"]
+
+[[term]]
+name = "Asymmetric prefixes"
+aliases = ["Query prefix", "Embedding instruction"]
+definition = "Strings added to the text (for example query: and passage:) that tell an asymmetric encoder whether it is processing a query or a document; omitting them silently degrades quality."
+see_also = ["E5"]
+
+[[term]]
+name = "Hybrid Search"
+aliases = ["Hybrid RAG", "Hybrid retrieval"]
+definition = "Combination of at least one lexical retriever and one dense retriever whose lists are fused, through RRF or a linear combination of normalized scores."
+see_also = ["Reciprocal Rank Fusion", "Min-max normalization"]
+
+[[term]]
+name = "Reciprocal Rank Fusion"
+aliases = ["RRF"]
+definition = "Rank-fusion method: score(d) = Σ 1/(k + rank_i(d)), with k = 60 by default; it ignores score values."
+see_also = ["Hybrid Search"]
+
+[[term]]
+name = "Min-max normalization"
+aliases = ["Min-max", "Z-score"]
+definition = "Maps scores onto [0, 1] using the minimum and maximum of the list; it depends on truncation and can amplify tiny gaps. The z-score standardizes scores to zero mean and unit variance."
+see_also = ["Hybrid Search"]
+
+[[term]]
+name = "Reranking"
+aliases = ["Re-ranking", "Second stage", "Retrieve-then-rerank"]
+definition = "Second stage that reorders the k first-stage candidates with a more precise model before passing the n best to the LLM."
+see_also = ["Cross-encoder", "RankGPT"]
+
+[[term]]
+name = "monoBERT"
+aliases = []
+definition = "BERT cross-encoder reranker that classifies a query-passage pair as relevant or not (Nogueira and Cho, 2019)."
+see_also = ["Cross-encoder", "monoT5"]
+
+[[term]]
+name = "monoT5"
+aliases = []
+definition = "T5-based sequence-to-sequence reranker that generates true or false for a query-document pair; the probability of true serves as the score."
+see_also = ["monoBERT"]
+
+[[term]]
+name = "RankGPT"
+aliases = ["Listwise LLM reranking"]
+definition = "Listwise reranking in which an LLM directly outputs a permutation of numbered passages, with a sliding window for long lists."
+see_also = ["Reranking"]
+
+[[term]]
+name = "Late Interaction"
+definition = "Paradigm in which the query and the passage are encoded separately into one vector per token, then compared with MaxSim at search time."
+see_also = ["ColBERT", "MaxSim"]
+
+[[term]]
+name = "ColBERT"
+aliases = ["ColBERTv2", "PLAID"]
+definition = "Late interaction model (Khattab and Zaharia, 2020); ColBERTv2 adds distillation and residual compression of token vectors, and PLAID is its search engine."
+see_also = ["Late Interaction", "MaxSim", "Residual compression"]
+
+[[term]]
+name = "MaxSim"
+aliases = []
+definition = "ColBERT scoring operator: the sum, over query tokens, of the maximum similarity with the passage tokens."
+see_also = ["ColBERT"]
+
+[[term]]
+name = "Residual compression"
+definition = "Encoding of a vector as the identifier of its nearest centroid plus a residual quantized to a few bits per dimension, used by ColBERTv2."
+see_also = ["ColBERT", "Product Quantization"]
+
+[[term]]
+name = "Approximate Nearest Neighbor"
+aliases = ["ANN", "Approximate k-NN"]
+definition = "Nearest-neighbor search with a probabilistic rather than exact guarantee (HNSW, IVF, PQ, DiskANN), for sublinear latency."
+see_also = ["Dense Retrieval"]
+
+[[term]]
+name = "BEIR"
+aliases = []
+definition = "Heterogeneous benchmark for zero-shot information retrieval evaluation, covering many domains; main metric nDCG@10."
+see_also = ["MTEB", "nDCG"]
+
+[[term]]
+name = "MTEB"
+aliases = ["Massive Text Embedding Benchmark"]
+definition = "Multi-task benchmark for embedding models (retrieval, classification, clustering, STS, reranking) with a public leaderboard."
+see_also = ["BEIR"]
+
+[[term]]
+name = "nDCG"
+aliases = ["nDCG@k", "Normalized Discounted Cumulative Gain"]
+definition = "Ranking metric that sums relevance gains discounted by the logarithm of the rank, normalized by the ideal ranking."
+see_also = ["Recall@k", "MRR"]
+
+[[term]]
+name = "Recall@k"
+definition = "Fraction of relevant passages present in the top k results; the upper bound of what reranking can recover."
+see_also = ["nDCG", "MRR"]
+
+[[term]]
+name = "MRR"
+aliases = ["Mean Reciprocal Rank", "MRR@k"]
+definition = "Mean, over queries, of the reciprocal rank of the first relevant result."
+see_also = ["nDCG"]
+
+[[term]]
+name = "Vocabulary mismatch"
+aliases = ["Lexical gap"]
+definition = "Situation in which the query and the relevant document do not use the same terms; the main weakness of lexical retrieval."
+see_also = ["Dense Retrieval", "SPLADE"]

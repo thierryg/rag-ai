@@ -1,0 +1,18 @@
+# Revision history of the reference document (shown at the front of the PDF).
+[[version]]
+version = "0.1"
+date = "2026-12-18"
+author = "Local RAG Platform team"
+changes = "Phase 1: state of the art of available solutions, project verification matrix."
+
+[[version]]
+version = "0.2"
+date = "2026-12-18"
+author = "Local RAG Platform team"
+changes = "RAG family reference, CLI/IDE client integration (MCP, local endpoints), reference implementation, PDF build toolchain."
+
+[[version]]
+version = "0.3"
+date = "2026-12-18"
+author = "Local RAG Platform team"
+changes = "Documentation switched to US technical English. Target architecture and ADRs, hybrid engine, API/webchat/admin, models and hardware, installation, Ansible, monitoring."

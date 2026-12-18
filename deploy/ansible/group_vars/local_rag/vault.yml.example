@@ -1,0 +1,13 @@
+---
+# Example Ansible Vault file. NEVER commit it unencrypted with real values.
+#   cp vault.yml.example vault.yml
+#   ansible-vault encrypt group_vars/local_rag/vault.yml      # or: ansible-vault create ...
+#   ansible-playbook site.yml --ask-vault-pass                 # or --vault-password-file FILE
+# Without this file, the local_rag role generates the secrets on the target host
+# (python3 secrets.token_urlsafe(32)) and never overwrites them.
+# Generate a value locally with: python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+# The placeholders below are rejected by the role (minimum length: 32 characters).
+local_rag_secrets:
+  LOCAL_RAG_API_TOKEN: "CHANGE-ME"
+  LOCAL_RAG_ADMIN_TOKEN: "CHANGE-ME"
+  LOCAL_RAG_MCP_TOKEN: "CHANGE-ME"

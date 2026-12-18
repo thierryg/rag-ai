@@ -1,0 +1,32 @@
+---
+- name: Make sure the systemd unit directory exists
+  ansible.builtin.file:
+    path: "{{ local_rag_unit_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install systemd units
+  ansible.builtin.copy:
+    src: "{{ local_rag_units_src_dir }}/{{ item }}"
+    dest: "{{ local_rag_unit_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ local_rag_units }}"
+  notify:
+    - Reload systemd
+    - Restart local-rag-api
+    - Restart local-rag-mcp
+
+- name: Apply systemd changes before enabling units
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start local-rag units
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: "{{ local_rag_enabled_units }}"
+  when: local_rag_manage_services | bool

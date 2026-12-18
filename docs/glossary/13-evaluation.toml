@@ -1,0 +1,173 @@
+[[term]]
+name = "Precision@k"
+aliases = ["P@k", "precision at k"]
+definition = "Fraction of the top k returned passages that are relevant: |relevant in the top k| / k. Measures the noise injected into the context."
+see_also = ["Recall@k"]
+
+[[term]]
+name = "Recall@k"
+aliases = ["R@k", "recall at k"]
+definition = "Fraction of the relevant passages retrieved in the top k results: |relevant in the top k| / |R|. The metric most closely tied to the final quality of a RAG system."
+see_also = ["Precision@k", "Pooling"]
+
+[[term]]
+name = "Hit Rate"
+aliases = ["Hit@k", "Hit Rate@k"]
+definition = "Equals 1 if at least one relevant passage appears in the top k results and 0 otherwise, then averaged over queries."
+see_also = ["Recall@k"]
+
+[[term]]
+name = "Mean Reciprocal Rank"
+aliases = ["MRR", "reciprocal rank", "RR"]
+definition = "Mean over queries of the inverse rank of the first relevant passage. Rewards the position of the first good result and ignores subsequent ones."
+see_also = ["Mean Average Precision"]
+
+[[term]]
+name = "Mean Average Precision"
+aliases = ["MAP", "Average Precision", "AP"]
+definition = "Mean over queries of Average Precision, which is itself the sum of the precisions at the ranks of relevant passages divided by the total number of relevant passages."
+see_also = ["Mean Reciprocal Rank", "nDCG"]
+
+[[term]]
+name = "nDCG"
+aliases = ["nDCG@k", "normalized Discounted Cumulative Gain", "DCG"]
+definition = "Normalized discounted cumulative gain: sum of the gains (2^g − 1) / log2(rank + 1) over the top k ranks, divided by the same sum for the ideal ranking. Uses graded relevance."
+see_also = ["Graded Relevance"]
+
+[[term]]
+name = "Graded Relevance"
+aliases = ["relevance grade"]
+definition = "Multi-level relevance scale (for example 0 to 3) instead of a binary judgment. Required to compute a meaningful nDCG."
+see_also = ["nDCG"]
+
+[[term]]
+name = "Faithfulness"
+aliases = ["groundedness"]
+definition = "Fraction of the claims in an answer that can be inferred from the retrieved context, regardless of whether they are true in the world. Defined in RAGAS by decomposing the answer into claims and checking each with an LLM judge."
+see_also = ["RAGAS", "LLM-as-a-judge"]
+
+[[term]]
+name = "Answer relevance"
+aliases = ["answer relevancy"]
+definition = "Measures whether the answer addresses the question asked. In RAGAS: mean cosine similarity between the question and questions reconstructed from the answer."
+see_also = ["RAGAS"]
+
+[[term]]
+name = "Context precision"
+aliases = []
+definition = "LLM-judge metric indicating whether the passages useful for the gold answer are ranked at the top of the context. The annotation-free counterpart of retrieval precision."
+see_also = ["Context recall"]
+
+[[term]]
+name = "Context recall"
+aliases = []
+definition = "Fraction of the gold-answer claims that can be attributed to the retrieved context. Requires a gold answer but no annotated passages."
+see_also = ["Context precision"]
+
+[[term]]
+name = "Citation accuracy"
+aliases = ["citation precision", "citation recall"]
+definition = "Claim-level evaluation in which each (claim, cited source) pair is checked. Precision is correct citations over all citations; recall is correctly cited claims over all factual claims."
+see_also = ["Faithfulness"]
+
+[[term]]
+name = "LLM-as-a-judge"
+aliases = ["LLM judge"]
+definition = "Use of a language model to score or compare outputs. Subject to position, verbosity, and self-preference biases; must be calibrated against human annotations."
+see_also = ["Faithfulness", "Cohen's Kappa"]
+
+[[term]]
+name = "RAGAS"
+aliases = ["Ragas"]
+definition = "Reference-free evaluation framework for RAG systems proposed by Es et al., based on an LLM judge, and the open-source library of the same name."
+see_also = ["Faithfulness", "Answer relevance"]
+
+[[term]]
+name = "BEIR"
+aliases = ["Benchmarking IR"]
+definition = "Heterogeneous information retrieval benchmark for zero-shot evaluation of retrievers, with nDCG@10 as the primary metric."
+see_also = ["MTEB", "nDCG"]
+
+[[term]]
+name = "MTEB"
+aliases = ["Massive Text Embedding Benchmark"]
+definition = "Benchmark of embedding models covering many tasks and languages; for RAG, only the retrieval and reranking subsections are directly relevant."
+see_also = ["BEIR"]
+
+[[term]]
+name = "CodeRAG-Bench"
+aliases = []
+definition = "Benchmark that evaluates the contribution of retrieval to code generation, with programming tasks and varied documentation sources."
+see_also = ["BEIR"]
+
+[[term]]
+name = "MIRAGE"
+aliases = ["MedRAG"]
+definition = "Medical RAG benchmark by Xiong et al., accompanied by the MedRAG toolkit, which evaluates complete corpus, retriever, and LLM combinations."
+see_also = ["BEIR"]
+
+[[term]]
+name = "Cohen's Kappa"
+aliases = ["kappa", "κ"]
+definition = "Chance-corrected measure of agreement between two annotators: (p_o − p_e) / (1 − p_e). Fleiss' kappa and Krippendorff's alpha extend it to more than two annotators."
+see_also = ["Inter-annotator Agreement"]
+
+[[term]]
+name = "Inter-annotator Agreement"
+aliases = ["IAA"]
+definition = "Degree of agreement between independent annotators on the same items. Indicates the reliability of the reference dataset and the clarity of the annotation guidelines."
+see_also = ["Cohen's Kappa"]
+
+[[term]]
+name = "Pooling"
+aliases = ["result pooling"]
+definition = "Annotation procedure in which annotators judge the union of the top-k results of several systems, to limit the incompleteness of the gold passages."
+see_also = ["Recall@k"]
+
+[[term]]
+name = "Reference Dataset"
+aliases = ["golden dataset", "gold set", "evaluation dataset"]
+definition = "Versioned set of questions with annotated relevant passages and gold answers, tied to a specific corpus snapshot."
+see_also = ["Pooling", "Inter-annotator Agreement"]
+
+[[term]]
+name = "Regression Gate"
+aliases = ["quality gate", "non-regression gate"]
+definition = "Automated continuous-integration check that blocks a change if metrics fall below an absolute threshold or regress beyond a tolerance relative to the baseline."
+see_also = ["Paired Bootstrap"]
+
+[[term]]
+name = "Paired Bootstrap"
+aliases = ["paired bootstrap resampling"]
+definition = "Resampling with replacement of the per-question score differences between two systems, to obtain a confidence interval for the mean difference."
+see_also = ["Regression Gate"]
+
+[[term]]
+name = "Time To First Token"
+aliases = ["TTFT"]
+definition = "Delay between sending a request and receiving the first generated token. Dominated by prefill, it grows with the size of the injected context."
+see_also = ["Tokens per Second"]
+
+[[term]]
+name = "Tokens per Second"
+aliases = ["tokens/s", "decode rate", "TPOT", "ITL"]
+definition = "Generation speed after the first token, measured per request or aggregated over all concurrent requests. TPOT and ITL denote the time per output token."
+see_also = ["Time To First Token"]
+
+[[term]]
+name = "Latency Percentile"
+aliases = ["P50", "P95", "P99", "tail latency"]
+definition = "Value below which a given proportion of measured latencies falls. Percentiles do not add up across stages and require a sufficient number of samples."
+see_also = ["Time To First Token"]
+
+[[term]]
+name = "Ablation"
+aliases = ["ablation study"]
+definition = "Experiment that varies a single component or parameter around a reference configuration to attribute a measured effect to it."
+see_also = ["Paired Bootstrap"]
+
+[[term]]
+name = "Online Evaluation"
+aliases = ["A/B test", "interleaving"]
+definition = "Evaluation based on real traffic: explicit or implicit user signals, A/B tests, or interleaving the results of two systems."
+see_also = ["Regression Gate"]

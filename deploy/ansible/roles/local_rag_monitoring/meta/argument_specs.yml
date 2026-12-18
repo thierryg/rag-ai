@@ -1,0 +1,29 @@
+---
+argument_specs:
+  main:
+    short_description: Local Prometheus, node_exporter and rules for local-rag.
+    description:
+      - Installs Prometheus and node_exporter from distribution packages (Debian, Ubuntu, Fedora, Arch).
+      - Deploys deploy/monitoring/prometheus.yml and the local-rag rules, validated with promtool when present.
+      - Optionally deploys Grafana provisioning and the Grafana Alloy journald configuration.
+    options:
+      local_rag_monitoring_manage_packages:
+        type: bool
+        default: true
+        description: Install packages. Set to false where no verified package exists (EL, openSUSE).
+      local_rag_monitoring_manage_services:
+        type: bool
+        default: true
+        description: Enable and restart services. Set to false in containers without systemd.
+      local_rag_monitoring_prometheus_listen:
+        type: str
+        default: 127.0.0.1:9090
+        description: Prometheus listen address (Debian and Arch only).
+      local_rag_monitoring_grafana:
+        type: bool
+        default: false
+        description: Copy the Grafana provisioning files and the local-rag dashboard.
+      local_rag_monitoring_alloy:
+        type: bool
+        default: false
+        description: Copy the Grafana Alloy journald configuration.

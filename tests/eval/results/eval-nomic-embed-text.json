@@ -1,0 +1,1209 @@
+{
+  "config": {
+    "gold": "/home/tgayet/Downloads/CV/Documents/rag-ai/tests/eval/gold.jsonl",
+    "corpus": "/home/tgayet/Downloads/CV/Documents/rag-ai/tests/eval/corpus",
+    "db": "eval-nomic.db",
+    "embed_url": "http://127.0.0.1:11434/v1",
+    "embed_model": "nomic-embed-text",
+    "query_prefix": "search_query: ",
+    "doc_prefix": "search_document: ",
+    "batch_size": "16",
+    "rerank_url": "",
+    "rerank_model": "bge-reranker-v2-m3",
+    "modes": "['bm25', 'vector', 'hybrid']",
+    "json": "eval-nomic.json"
+  },
+  "questions": 27,
+  "chunks": {
+    "model": "nomic-embed-text",
+    "dim": 768,
+    "vectors": 1276,
+    "missing": 0
+  },
+  "results": {
+    "bm25": {
+      "recall@1": 0.741,
+      "recall@5": 0.846,
+      "recall@10": 0.846,
+      "mrr@10": 0.835,
+      "ndcg@10": 0.814,
+      "median_latency_s": 0.0015,
+      "paraphrase_n": 6,
+      "paraphrase_recall@10": 0.75,
+      "paraphrase_mrr@10": 0.639,
+      "lexical_n": 21,
+      "lexical_recall@10": 0.873,
+      "lexical_mrr@10": 0.89
+    },
+    "vector": {
+      "recall@1": 0.29,
+      "recall@5": 0.414,
+      "recall@10": 0.525,
+      "mrr@10": 0.39,
+      "ndcg@10": 0.406,
+      "median_latency_s": 0.026,
+      "paraphrase_n": 6,
+      "paraphrase_recall@10": 0.167,
+      "paraphrase_mrr@10": 0.028,
+      "lexical_n": 21,
+      "lexical_recall@10": 0.627,
+      "lexical_mrr@10": 0.494
+    },
+    "hybrid": {
+      "recall@1": 0.352,
+      "recall@5": 0.636,
+      "recall@10": 0.84,
+      "mrr@10": 0.511,
+      "ndcg@10": 0.586,
+      "median_latency_s": 0.0343,
+      "paraphrase_n": 6,
+      "paraphrase_recall@10": 0.917,
+      "paraphrase_mrr@10": 0.164,
+      "lexical_n": 21,
+      "lexical_recall@10": 0.817,
+      "lexical_mrr@10": 0.61
+    }
+  },
+  "per_question": {
+    "bm25": [
+      {
+        "id": "doc-0001",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 0.3333333333333333,
+        "recall@10": 0.3333333333333333,
+        "mrr@10": 0.2,
+        "ndcg@10": 0.28830303496406084,
+        "top3": [
+          "chapters:02-historique.md:210-215",
+          "chapters:04-optimisation-requete.md:255-256",
+          "chapters:04-optimisation-requete.md:297-314"
+        ]
+      },
+      {
+        "id": "doc-0002",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 0.9173194127129571,
+        "top3": [
+          "chapters:01-fondamentaux.md:235-264",
+          "chapters:05-retrieval.md:176-199",
+          "chapters:10-agentique.md:377-380"
+        ]
+      },
+      {
+        "id": "doc-0003",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:01-fondamentaux.md:155-176",
+          "chapters:12-code-rag.md:764-776",
+          "chapters:09-auto-correction.md:937-942"
+        ]
+      },
+      {
+        "id": "doc-0004",
+        "type": "fact",
+        "recall@1": 0.5,
+        "recall@5": 0.5,
+        "recall@10": 0.5,
+        "mrr@10": 1.0,
+        "ndcg@10": 0.3373519727104165,
+        "top3": [
+          "chapters:09-auto-correction.md:36-39",
+          "chapters:09-auto-correction.md:1108-1121",
+          "chapters:09-auto-correction.md:34-35"
+        ]
+      },
+      {
+        "id": "doc-0005",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:06-chunking-indexation.md:820-831",
+          "chapters:03-paradigmes.md:249-256",
+          "chapters:02-historique.md:285-288"
+        ]
+      },
+      {
+        "id": "doc-0006",
+        "type": "definition",
+        "recall@1": 0.5,
+        "recall@5": 0.5,
+        "recall@10": 0.5,
+        "mrr@10": 1.0,
+        "ndcg@10": 0.7871546029909718,
+        "top3": [
+          "chapters:05-retrieval.md:480-483",
+          "chapters:05-retrieval.md:478-479",
+          "chapters:04-optimisation-requete.md:629-661"
+        ]
+      },
+      {
+        "id": "doc-0007",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:05-retrieval.md:683-686",
+          "chapters:05-retrieval.md:734-750",
+          "chapters:05-retrieval.md:681-682"
+        ]
+      },
+      {
+        "id": "doc-0008",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:09-auto-correction.md:519-522",
+          "chapters:02-historique.md:223-227",
+          "chapters:09-auto-correction.md:1-33"
+        ]
+      },
+      {
+        "id": "doc-0009",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:13-evaluation.md:79-87",
+          "chapters:05-retrieval.md:478-479",
+          "chapters:10-agentique.md:389-395"
+        ]
+      },
+      {
+        "id": "doc-0010",
+        "type": "paraphrase",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:13-evaluation.md:220-229",
+          "chapters:13-evaluation.md:216-219",
+          "chapters:09-auto-correction.md:877-884"
+        ]
+      },
+      {
+        "id": "doc-0011",
+        "type": "paraphrase",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:09-auto-correction.md:226-229",
+          "chapters:02-historique.md:223-227",
+          "chapters:10-agentique.md:222-225"
+        ]
+      },
+      {
+        "id": "doc-0012",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:07-graphe-hierarchique.md:348-351",
+          "chapters:06-chunking-indexation.md:729-732",
+          "chapters:07-graphe-hierarchique.md:485-494"
+        ]
+      },
+      {
+        "id": "doc-0013",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:07-graphe-hierarchique.md:67-70",
+          "chapters:07-graphe-hierarchique.md:259-262",
+          "chapters:07-graphe-hierarchique.md:326-331"
+        ]
+      },
+      {
+        "id": "doc-0014",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:14-securite.md:176-177",
+          "chapters:10-agentique.md:121-126",
+          "chapters:14-securite.md:178-202"
+        ]
+      },
+      {
+        "id": "doc-0015",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.5,
+        "recall@10": 0.5,
+        "mrr@10": 0.3333333333333333,
+        "ndcg@10": 0.3935773014954859,
+        "top3": [
+          "chapters:13-evaluation.md:7-17",
+          "chapters:06-chunking-indexation.md:1062-1071",
+          "chapters:06-chunking-indexation.md:1044-1047"
+        ]
+      },
+      {
+        "id": "doc-0016",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:12-code-rag.md:669-692",
+          "chapters:12-code-rag.md:667-668",
+          "chapters:13-evaluation.md:453-456"
+        ]
+      },
+      {
+        "id": "doc-0017",
+        "type": "comparison",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:12-code-rag.md:165-166",
+          "chapters:12-code-rag.md:223-234",
+          "chapters:12-code-rag.md:167-172"
+        ]
+      },
+      {
+        "id": "doc-0018",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:12-code-rag.md:78-86",
+          "chapters:12-code-rag.md:313-337",
+          "chapters:01-fondamentaux.md:50-60"
+        ]
+      },
+      {
+        "id": "doc-0019",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.5,
+        "ndcg@10": 0.6309297535714575,
+        "top3": [
+          "chapters:06-chunking-indexation.md:707-710",
+          "chapters:06-chunking-indexation.md:488-491",
+          "chapters:07-graphe-hierarchique.md:570-575"
+        ]
+      },
+      {
+        "id": "doc-0020",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:06-chunking-indexation.md:347-350",
+          "chapters:09-auto-correction.md:206-212",
+          "chapters:03-paradigmes.md:249-256"
+        ]
+      },
+      {
+        "id": "doc-0021",
+        "type": "paraphrase",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:04-optimisation-requete.md:365-368",
+          "chapters:03-paradigmes.md:257-265",
+          "chapters:03-paradigmes.md:377-383"
+        ]
+      },
+      {
+        "id": "doc-0022",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:04-optimisation-requete.md:605-606",
+          "chapters:05-retrieval.md:568-571",
+          "chapters:04-optimisation-requete.md:607-610"
+        ]
+      },
+      {
+        "id": "doc-0023",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.5,
+        "ndcg@10": 0.6309297535714575,
+        "top3": [
+          "chapters:02-historique.md:285-288",
+          "chapters:06-chunking-indexation.md:874-877",
+          "chapters:07-graphe-hierarchique.md:499-511"
+        ]
+      },
+      {
+        "id": "doc-0024",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:14-securite.md:360-387",
+          "chapters:14-securite.md:138-171",
+          "chapters:14-securite.md:438-454"
+        ]
+      },
+      {
+        "id": "doc-0025",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:14-securite.md:221-253",
+          "chapters:07-graphe-hierarchique.md:1056-1059",
+          "chapters:03-paradigmes.md:233-236"
+        ]
+      },
+      {
+        "id": "doc-0026",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:07-graphe-hierarchique.md:342-345",
+          "chapters:11-architectures-complementaires.md:143-146",
+          "chapters:04-optimisation-requete.md:378-382"
+        ]
+      },
+      {
+        "id": "doc-0027",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:05-retrieval.md:42-49",
+          "chapters:02-historique.md:177-180",
+          "chapters:01-fondamentaux.md:112-130"
+        ]
+      }
+    ],
+    "vector": [
+      {
+        "id": "doc-0001",
+        "type": "definition",
+        "recall@1": 0.3333333333333333,
+        "recall@5": 0.6666666666666666,
+        "recall@10": 0.6666666666666666,
+        "mrr@10": 1.0,
+        "ndcg@10": 0.6076969782038598,
+        "top3": [
+          "chapters:04-optimisation-requete.md:270-279",
+          "chapters:02-historique.md:210-215",
+          "chapters:04-optimisation-requete.md:354-357"
+        ]
+      },
+      {
+        "id": "doc-0002",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.16666666666666666,
+        "ndcg@10": 0.3267557676820653,
+        "top3": [
+          "chapters:05-retrieval.md:243-248",
+          "chapters:05-retrieval.md:217-220",
+          "chapters:02-historique.md:202-205"
+        ]
+      },
+      {
+        "id": "doc-0003",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:07-graphe-hierarchique.md:320-325",
+          "chapters:07-graphe-hierarchique.md:1030-1033",
+          "chapters:07-graphe-hierarchique.md:219-226"
+        ]
+      },
+      {
+        "id": "doc-0004",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:09-auto-correction.md:424-433",
+          "chapters:14-securite.md:598-604",
+          "chapters:09-auto-correction.md:877-884"
+        ]
+      },
+      {
+        "id": "doc-0005",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.16666666666666666,
+        "ndcg@10": 0.3562071871080222,
+        "top3": [
+          "chapters:06-chunking-indexation.md:1-21",
+          "chapters:03-paradigmes.md:65-75",
+          "chapters:06-chunking-indexation.md:820-831"
+        ]
+      },
+      {
+        "id": "doc-0006",
+        "type": "definition",
+        "recall@1": 0.5,
+        "recall@5": 0.5,
+        "recall@10": 0.5,
+        "mrr@10": 1.0,
+        "ndcg@10": 0.7871546029909718,
+        "top3": [
+          "chapters:05-retrieval.md:480-483",
+          "chapters:05-retrieval.md:594-605",
+          "chapters:04-optimisation-requete.md:743-748"
+        ]
+      },
+      {
+        "id": "doc-0007",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:05-retrieval.md:687-693",
+          "chapters:05-retrieval.md:698-716",
+          "chapters:14-securite.md:438-454"
+        ]
+      },
+      {
+        "id": "doc-0008",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.2,
+        "ndcg@10": 0.38685280723454163,
+        "top3": [
+          "chapters:02-historique.md:223-227",
+          "chapters:09-auto-correction.md:531-543",
+          "chapters:09-auto-correction.md:681-684"
+        ]
+      },
+      {
+        "id": "doc-0009",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:13-evaluation.md:79-87",
+          "chapters:05-retrieval.md:594-605",
+          "chapters:05-retrieval.md:583-589"
+        ]
+      },
+      {
+        "id": "doc-0010",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:01-fondamentaux.md:578-584",
+          "chapters:13-evaluation.md:240-252",
+          "chapters:01-fondamentaux.md:19-28"
+        ]
+      },
+      {
+        "id": "doc-0011",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:02-historique.md:223-227",
+          "chapters:09-auto-correction.md:835-841",
+          "chapters:10-agentique.md:34-44"
+        ]
+      },
+      {
+        "id": "doc-0012",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:07-graphe-hierarchique.md:348-351",
+          "chapters:06-chunking-indexation.md:729-732",
+          "chapters:06-chunking-indexation.md:737-742"
+        ]
+      },
+      {
+        "id": "doc-0013",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:07-graphe-hierarchique.md:227-232",
+          "chapters:15-comparatifs-selection.md:183-194",
+          "chapters:02-historique.md:273-284"
+        ]
+      },
+      {
+        "id": "doc-0014",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:14-securite.md:176-177",
+          "chapters:14-securite.md:178-202",
+          "chapters:12-code-rag.md:760-763"
+        ]
+      },
+      {
+        "id": "doc-0015",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:13-evaluation.md:240-252",
+          "chapters:03-paradigmes.md:55-64",
+          "chapters:09-auto-correction.md:44-50"
+        ]
+      },
+      {
+        "id": "doc-0016",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:12-code-rag.md:669-692",
+          "chapters:09-auto-correction.md:531-543",
+          "chapters:13-evaluation.md:453-456"
+        ]
+      },
+      {
+        "id": "doc-0017",
+        "type": "comparison",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.3333333333333333,
+        "ndcg@10": 0.5,
+        "top3": [
+          "chapters:12-code-rag.md:173-232",
+          "chapters:12-code-rag.md:223-234",
+          "chapters:12-code-rag.md:167-172"
+        ]
+      },
+      {
+        "id": "doc-0018",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:12-code-rag.md:78-86",
+          "chapters:11-architectures-complementaires.md:443-450",
+          "chapters:12-code-rag.md:415-424"
+        ]
+      },
+      {
+        "id": "doc-0019",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:06-chunking-indexation.md:761-764",
+          "chapters:09-auto-correction.md:376-382",
+          "chapters:01-fondamentaux.md:1-6"
+        ]
+      },
+      {
+        "id": "doc-0020",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:12-code-rag.md:237-248",
+          "chapters:09-auto-correction.md:206-212",
+          "chapters:01-fondamentaux.md:29-39"
+        ]
+      },
+      {
+        "id": "doc-0021",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:04-optimisation-requete.md:383-393",
+          "chapters:09-auto-correction.md:424-433",
+          "chapters:10-agentique.md:346-352"
+        ]
+      },
+      {
+        "id": "doc-0022",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.5,
+        "ndcg@10": 0.6309297535714575,
+        "top3": [
+          "chapters:04-optimisation-requete.md:611-616",
+          "chapters:04-optimisation-requete.md:607-610",
+          "chapters:04-optimisation-requete.md:605-606"
+        ]
+      },
+      {
+        "id": "doc-0023",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:02-historique.md:285-288",
+          "chapters:06-chunking-indexation.md:886-894",
+          "chapters:06-chunking-indexation.md:549-552"
+        ]
+      },
+      {
+        "id": "doc-0024",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:14-securite.md:1-6",
+          "chapters:14-securite.md:388-447",
+          "chapters:00-preface.md:3-10"
+        ]
+      },
+      {
+        "id": "doc-0025",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:14-securite.md:221-253",
+          "chapters:02-historique.md:167-170",
+          "chapters:02-historique.md:390-396"
+        ]
+      },
+      {
+        "id": "doc-0026",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:01-fondamentaux.md:131-137",
+          "chapters:01-fondamentaux.md:1-6",
+          "chapters:09-auto-correction.md:1097-1107"
+        ]
+      },
+      {
+        "id": "doc-0027",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.16666666666666666,
+        "ndcg@10": 0.3562071871080222,
+        "top3": [
+          "chapters:05-retrieval.md:590-593",
+          "chapters:05-retrieval.md:583-589",
+          "chapters:02-historique.md:177-180"
+        ]
+      }
+    ],
+    "hybrid": [
+      {
+        "id": "doc-0001",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 0.6666666666666666,
+        "recall@10": 0.6666666666666666,
+        "mrr@10": 0.3333333333333333,
+        "ndcg@10": 0.5101817512571042,
+        "top3": [
+          "chapters:02-historique.md:210-215",
+          "chapters:04-optimisation-requete.md:354-357",
+          "chapters:04-optimisation-requete.md:257-260"
+        ]
+      },
+      {
+        "id": "doc-0002",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 0.9173194127129571,
+        "top3": [
+          "chapters:01-fondamentaux.md:235-264",
+          "chapters:13-evaluation.md:612-625",
+          "chapters:10-agentique.md:786-845"
+        ]
+      },
+      {
+        "id": "doc-0003",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.125,
+        "ndcg@10": 0.31546487678572877,
+        "top3": [
+          "chapters:01-fondamentaux.md:203-216",
+          "chapters:07-graphe-hierarchique.md:320-325",
+          "chapters:02-historique.md:159-162"
+        ]
+      },
+      {
+        "id": "doc-0004",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:14-securite.md:598-604",
+          "chapters:09-auto-correction.md:424-433",
+          "chapters:09-auto-correction.md:901-904"
+        ]
+      },
+      {
+        "id": "doc-0005",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.25,
+        "ndcg@10": 0.43067655807339306,
+        "top3": [
+          "chapters:06-chunking-indexation.md:820-831",
+          "chapters:02-historique.md:285-288",
+          "chapters:06-chunking-indexation.md:813-819"
+        ]
+      },
+      {
+        "id": "doc-0006",
+        "type": "definition",
+        "recall@1": 0.5,
+        "recall@5": 0.5,
+        "recall@10": 0.5,
+        "mrr@10": 1.0,
+        "ndcg@10": 0.7871546029909718,
+        "top3": [
+          "chapters:05-retrieval.md:480-483",
+          "chapters:13-evaluation.md:79-87",
+          "chapters:10-agentique.md:389-395"
+        ]
+      },
+      {
+        "id": "doc-0007",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:05-retrieval.md:687-693",
+          "chapters:05-retrieval.md:698-716",
+          "chapters:08-multimodal.md:576-581"
+        ]
+      },
+      {
+        "id": "doc-0008",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.5,
+        "ndcg@10": 0.6309297535714575,
+        "top3": [
+          "chapters:02-historique.md:223-227",
+          "chapters:09-auto-correction.md:519-522",
+          "chapters:09-auto-correction.md:531-543"
+        ]
+      },
+      {
+        "id": "doc-0009",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:13-evaluation.md:79-87",
+          "chapters:05-retrieval.md:480-483",
+          "chapters:10-agentique.md:389-395"
+        ]
+      },
+      {
+        "id": "doc-0010",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.2,
+        "ndcg@10": 0.38685280723454163,
+        "top3": [
+          "chapters:09-auto-correction.md:975-986",
+          "chapters:09-auto-correction.md:531-543",
+          "chapters:01-fondamentaux.md:50-60"
+        ]
+      },
+      {
+        "id": "doc-0011",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.14285714285714285,
+        "ndcg@10": 0.33333333333333337,
+        "top3": [
+          "chapters:02-historique.md:223-227",
+          "chapters:11-architectures-complementaires.md:60-63",
+          "chapters:10-agentique.md:222-225"
+        ]
+      },
+      {
+        "id": "doc-0012",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:07-graphe-hierarchique.md:348-351",
+          "chapters:06-chunking-indexation.md:729-732",
+          "chapters:06-chunking-indexation.md:737-742"
+        ]
+      },
+      {
+        "id": "doc-0013",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:07-graphe-hierarchique.md:259-262",
+          "chapters:02-historique.md:273-284",
+          "chapters:07-graphe-hierarchique.md:227-232"
+        ]
+      },
+      {
+        "id": "doc-0014",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:14-securite.md:176-177",
+          "chapters:14-securite.md:178-202",
+          "chapters:12-code-rag.md:760-763"
+        ]
+      },
+      {
+        "id": "doc-0015",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.5,
+        "mrr@10": 0.1,
+        "ndcg@10": 0.22753870859891123,
+        "top3": [
+          "chapters:13-evaluation.md:7-17",
+          "chapters:05-retrieval.md:594-605",
+          "chapters:13-evaluation.md:240-252"
+        ]
+      },
+      {
+        "id": "doc-0016",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:12-code-rag.md:669-692",
+          "chapters:13-evaluation.md:453-456",
+          "chapters:03-paradigmes.md:55-64"
+        ]
+      },
+      {
+        "id": "doc-0017",
+        "type": "comparison",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.5,
+        "ndcg@10": 0.6309297535714575,
+        "top3": [
+          "chapters:12-code-rag.md:223-234",
+          "chapters:12-code-rag.md:165-166",
+          "chapters:12-code-rag.md:173-232"
+        ]
+      },
+      {
+        "id": "doc-0018",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:12-code-rag.md:78-86",
+          "chapters:12-code-rag.md:415-424",
+          "chapters:12-code-rag.md:76-77"
+        ]
+      },
+      {
+        "id": "doc-0019",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.125,
+        "ndcg@10": 0.31546487678572877,
+        "top3": [
+          "chapters:07-graphe-hierarchique.md:570-575",
+          "chapters:06-chunking-indexation.md:284-290",
+          "chapters:06-chunking-indexation.md:22-40"
+        ]
+      },
+      {
+        "id": "doc-0020",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.5,
+        "ndcg@10": 0.6309297535714575,
+        "top3": [
+          "chapters:09-auto-correction.md:206-212",
+          "chapters:06-chunking-indexation.md:347-350",
+          "chapters:03-paradigmes.md:249-256"
+        ]
+      },
+      {
+        "id": "doc-0021",
+        "type": "paraphrase",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.16666666666666666,
+        "ndcg@10": 0.3562071871080222,
+        "top3": [
+          "chapters:04-optimisation-requete.md:383-393",
+          "chapters:03-paradigmes.md:377-383",
+          "chapters:04-optimisation-requete.md:470-474"
+        ]
+      },
+      {
+        "id": "doc-0022",
+        "type": "definition",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:04-optimisation-requete.md:605-606",
+          "chapters:04-optimisation-requete.md:607-610",
+          "chapters:04-optimisation-requete.md:611-616"
+        ]
+      },
+      {
+        "id": "doc-0023",
+        "type": "definition",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.14285714285714285,
+        "ndcg@10": 0.33333333333333337,
+        "top3": [
+          "chapters:02-historique.md:285-288",
+          "chapters:06-chunking-indexation.md:878-881",
+          "chapters:06-chunking-indexation.md:280-283"
+        ]
+      },
+      {
+        "id": "doc-0024",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.2,
+        "ndcg@10": 0.38685280723454163,
+        "top3": [
+          "chapters:14-securite.md:388-447",
+          "chapters:14-securite.md:455-475",
+          "chapters:14-securite.md:499-519"
+        ]
+      },
+      {
+        "id": "doc-0025",
+        "type": "fact",
+        "recall@1": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
+        "top3": [
+          "chapters:14-securite.md:221-253",
+          "chapters:11-architectures-complementaires.md:1-4",
+          "chapters:01-fondamentaux.md:578-584"
+        ]
+      },
+      {
+        "id": "doc-0026",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 0.0,
+        "recall@10": 0.0,
+        "mrr@10": 0.0,
+        "ndcg@10": 0.0,
+        "top3": [
+          "chapters:06-chunking-indexation.md:22-40",
+          "chapters:01-fondamentaux.md:85-88",
+          "chapters:11-architectures-complementaires.md:327-330"
+        ]
+      },
+      {
+        "id": "doc-0027",
+        "type": "fact",
+        "recall@1": 0.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "mrr@10": 0.5,
+        "ndcg@10": 0.6309297535714575,
+        "top3": [
+          "chapters:02-historique.md:177-180",
+          "chapters:05-retrieval.md:42-49",
+          "chapters:01-fondamentaux.md:112-130"
+        ]
+      }
+    ]
+  }
+}

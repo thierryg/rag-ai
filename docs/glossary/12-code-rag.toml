@@ -1,0 +1,198 @@
+[[term]]
+name = "Code RAG"
+aliases = ["code retrieval-augmented generation"]
+definition = "RAG specialized for software repositories: symbol-based chunking, lexical, vector, and reference-graph indexes, and file:line citations tied to a commit."
+see_also = ["Symbol-based chunking", "Hybrid code search"]
+
+[[term]]
+name = "Abstract Syntax Tree"
+aliases = ["AST"]
+definition = "Tree representation of the syntactic structure of a program, with surface details such as punctuation removed."
+see_also = ["Concrete Syntax Tree"]
+
+[[term]]
+name = "Concrete Syntax Tree"
+aliases = ["CST", "parse tree"]
+definition = "Syntax tree that keeps every token of the source, including comments and punctuation; it is what Tree-sitter produces."
+see_also = ["Abstract Syntax Tree", "Tree-sitter"]
+
+[[term]]
+name = "Symbol table"
+definition = "Set of a program's definitions (functions, types, variables, macros) with their scope and position."
+see_also = ["Cross-references"]
+
+[[term]]
+name = "Cross-references"
+aliases = ["xrefs", "cross references"]
+definition = "Links between each occurrence of an identifier and the symbol it refers to, resolved beyond the current file."
+see_also = ["SCIP", "Symbol table"]
+
+[[term]]
+name = "Call graph"
+definition = "Directed graph whose edges link a calling function to a called function; it is approximate in the presence of indirect calls."
+see_also = ["Graph expansion"]
+
+[[term]]
+name = "Control Flow Graph"
+aliases = ["CFG"]
+definition = "Graph of a function's basic blocks and the possible branches between them."
+see_also = ["Program Dependence Graph"]
+
+[[term]]
+name = "Data Flow Graph"
+aliases = ["DFG"]
+definition = "Graph of the dependencies between definitions and uses of values in a program."
+see_also = ["Program Dependence Graph"]
+
+[[term]]
+name = "Program Dependence Graph"
+aliases = ["PDG"]
+definition = "Graph that combines the data and control dependencies between the statements of a program."
+see_also = ["Code Property Graph"]
+
+[[term]]
+name = "Code Property Graph"
+aliases = ["CPG"]
+definition = "Property graph that fuses the AST, CFG, and PDG, queried through graph traversals to model and discover vulnerabilities; implemented notably by Joern."
+see_also = ["Joern", "Program Dependence Graph"]
+
+[[term]]
+name = "Tree-sitter"
+definition = "Parser generator and incremental, error-tolerant parsing library, with a query language over syntax trees."
+see_also = ["Concrete Syntax Tree", "Tree-sitter query"]
+
+[[term]]
+name = "Tree-sitter query"
+aliases = ["tags.scm"]
+definition = "S-expression tree pattern that captures named nodes (@name, @definition.function, and so on); tags.scm files set the convention for definitions and references."
+see_also = ["Tree-sitter"]
+
+[[term]]
+name = "SCIP"
+aliases = ["SCIP Code Intelligence Protocol"]
+definition = "Offline Protobuf index format that describes a codebase's documents, occurrences, symbols, and relationships, produced by per-language indexers; the successor to LSIF."
+see_also = ["LSIF", "Language Server Protocol"]
+
+[[term]]
+name = "LSIF"
+aliases = ["Language Server Index Format"]
+definition = "Former offline export format for language server answers, as a JSON-lines graph; superseded by SCIP."
+see_also = ["SCIP"]
+
+[[term]]
+name = "Language Server Protocol"
+aliases = ["LSP"]
+definition = "JSON-RPC protocol between an editor or agent and a language server, which provides definitions, references, and call hierarchies in real time."
+see_also = ["SCIP"]
+
+[[term]]
+name = "Occurrence"
+definition = "In SCIP, the association of a text range (0-based) with a symbol, with roles such as definition, import, read, or write."
+see_also = ["SCIP"]
+
+[[term]]
+name = "Universal Ctags"
+aliases = ["Ctags"]
+definition = "Symbol definition extraction tool covering many languages, without reference resolution; used as a fallback for Tree-sitter."
+see_also = ["Symbol table"]
+
+[[term]]
+name = "cscope"
+definition = "Long-standing C code navigation tool (symbols, calls, includes) based on lexical analysis; the Linux kernel provides the make cscope target."
+see_also = ["Universal Ctags"]
+
+[[term]]
+name = "compile_commands.json"
+aliases = ["compilation database"]
+definition = "Compilation database that lists, for each source file, the compile command and options; essential for clangd and scip-clang."
+see_also = ["SCIP"]
+
+[[term]]
+name = "Symbol-based chunking"
+aliases = ["symbol-level chunking", "AST chunking"]
+definition = "Splitting code into syntactic units (function, class, struct) enriched with their signature, docstring, parent context, line range, and commit."
+see_also = ["Tree-sitter", "Parent context"]
+
+[[term]]
+name = "Parent context"
+definition = "Qualified path of a symbol's container (project, module, namespace, class), added to the chunk to resolve name ambiguities."
+see_also = ["Symbol-based chunking"]
+
+[[term]]
+name = "Trigram index"
+definition = "Inverted index of three-character sequences; candidates from the intersection of posting lists are verified exactly, which enables substring and regex search."
+see_also = ["Zoekt"]
+
+[[term]]
+name = "Zoekt"
+definition = "Code search engine based on a positional trigram index, supporting substrings and regular expressions."
+see_also = ["Trigram index"]
+
+[[term]]
+name = "Identifier splitting"
+definition = "Decomposition of camelCase, PascalCase, snake_case, or kebab-case identifiers into subwords, indexed alongside the whole form for BM25 search."
+see_also = ["Hybrid code search"]
+
+[[term]]
+name = "Hybrid code search"
+definition = "Combination of exact search, BM25 over identifiers, embeddings, and graph expansion, fused by rank and then reranked."
+see_also = ["Reciprocal Rank Fusion", "Graph expansion"]
+
+[[term]]
+name = "Graph expansion"
+definition = "Adding the callers, callees, types, and implementations of the retrieved symbols to the context, within a token budget and with a per-hop penalty."
+see_also = ["Call graph"]
+
+[[term]]
+name = "RepoCoder"
+definition = "Repository-level code completion method that alternates retrieval and generation, with the generated code serving as the query for the next iteration."
+see_also = ["CodeRAG-Bench"]
+
+[[term]]
+name = "CodeRAG-Bench"
+definition = "Benchmark that evaluates the contribution of retrieval to code generation, across several task types and documentation sources."
+see_also = ["RepoCoder"]
+
+[[term]]
+name = "Joern"
+definition = "Open-source code analysis platform that builds a Code Property Graph and queries it with Scala queries."
+see_also = ["Code Property Graph", "Semgrep"]
+
+[[term]]
+name = "Semgrep"
+definition = "Static analysis tool based on syntactic and semantic patterns; the community engine is open source, but the registry rules are not under an OSI license."
+see_also = ["Joern"]
+
+[[term]]
+name = "Taint analysis"
+definition = "Tracking of data flow from an untrusted source to a dangerous sink to detect potential vulnerabilities."
+see_also = ["Code Property Graph"]
+
+[[term]]
+name = "Kconfig"
+definition = "Linux kernel configuration language; together with the Kbuild Makefiles, its options determine which files and which #ifdef branches are compiled."
+see_also = ["Conditional compilation"]
+
+[[term]]
+name = "Conditional compilation"
+aliases = ["#ifdef"]
+definition = "Selection of code sections by the preprocessor based on macros; a semantic index is exact only for a given configuration."
+see_also = ["Kconfig"]
+
+[[term]]
+name = "Device Tree"
+aliases = ["DT"]
+definition = "Hardware description as a tree of nodes, whose compatible strings link a node to the kernel driver that supports it."
+see_also = ["Kconfig"]
+
+[[term]]
+name = "Git incremental indexing"
+aliases = ["diff-based reindexing"]
+definition = "Updating the index from the diff between the indexed commit and the new commit, with rename handling and re-embedding of modified symbols only."
+see_also = ["Symbol-based chunking"]
+
+[[term]]
+name = "SPDX"
+aliases = ["SPDX-License-Identifier"]
+definition = "License identification standard; the SPDX-License-Identifier header makes it possible to attach the license to each code chunk."
+see_also = ["Code RAG"]

@@ -1,0 +1,8 @@
+---
+# No verified distribution package (RHEL/Rocky/Alma, openSUSE): install Prometheus and
+# node_exporter from upstream releases, then run the role with
+# local_rag_monitoring_manage_packages: false to deploy configuration and rules.
+local_rag_monitoring_packages: []
+local_rag_monitoring_services: []
+local_rag_monitoring_args_file: ""
+local_rag_monitoring_args_var: ""

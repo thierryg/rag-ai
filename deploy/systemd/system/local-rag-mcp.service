@@ -1,0 +1,58 @@
+# Contract: docs/architecture/CONTRACTS.md §1 (locations) and §4 (ports).
+# Installed into /etc/systemd/system/ by install.sh --system or the local_rag Ansible role.
+[Unit]
+Description=local-rag Streamable HTTP MCP server (127.0.0.1:8765/mcp)
+Documentation=https://www.freedesktop.org/software/systemd/man/systemd.exec.html
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/opt/local-rag/.venv/bin/local-rag mcp --transport streamable-http --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+User=local-rag
+Group=local-rag
+EnvironmentFile=/etc/local-rag/secrets.env
+Environment=LOCAL_RAG_CONFIG=/etc/local-rag/config.toml
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/var/lib/local-rag
+StateDirectory=local-rag
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/local-rag
+SyslogIdentifier=local-rag-mcp
+
+# --- Hardening (systemd.exec(5)) ------------------------------------------
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

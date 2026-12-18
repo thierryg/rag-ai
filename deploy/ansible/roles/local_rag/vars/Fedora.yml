@@ -1,0 +1,3 @@
+---
+local_rag_os_packages: [python3, acl]
+local_rag_os_python: /usr/bin/python3

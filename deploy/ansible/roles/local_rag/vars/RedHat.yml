@@ -1,0 +1,4 @@
+---
+# RHEL, Rocky and AlmaLinux 9 ship Python 3.9 as python3; 3.11 is an AppStream package.
+local_rag_os_packages: [python3.11, python3.11-pip, acl]
+local_rag_os_python: /usr/bin/python3.11

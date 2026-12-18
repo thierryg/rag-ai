@@ -1,0 +1,60 @@
+# Caddy reverse proxy for local-rag: TLS termination in front of the loopback services
+# (CONTRACTS.md §4). Install as /etc/caddy/Caddyfile. Replace rag.example.org.
+# Caddy obtains and renews the certificate automatically; on an isolated network use
+# "tls internal" or "tls /path/cert.pem /path/key.pem". Checked with "caddy validate".
+#
+# Rules:
+#   - /metrics is NEVER exposed: proxied requests reach the API from 127.0.0.1. The API
+#     already treats a request carrying X-Forwarded-For as non-loopback; blocking the
+#     path here is a second, independent safeguard.
+#   - The public origin (https://rag.example.org) must be listed in [api] allowed_origins:
+#     the API rejects other Host headers (HTTP 421) and Origin values (HTTP 403).
+#   - /api/v1/ask, /v1/chat/completions and /mcp stream (SSE): flush_interval -1.
+#   - /admin and /api/v1/admin/* are limited to the administration network.
+#   - No "encode" directive: compression would delay SSE events.
+{
+	admin localhost:2019
+}
+
+rag.example.org {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		-Server
+	}
+
+	request_body {
+		max_size 2MB
+	}
+
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+
+	@admin_denied {
+		path /admin /admin/* /api/v1/admin/*
+		not remote_ip 127.0.0.1/32 ::1/128 10.0.0.0/8
+	}
+	respond @admin_denied 403
+
+	@stream path /api/v1/ask /v1/chat/completions
+	reverse_proxy @stream 127.0.0.1:8780 {
+		flush_interval -1
+		transport http {
+			read_timeout 900s
+		}
+	}
+
+	@mcp path /mcp /mcp/*
+	reverse_proxy @mcp 127.0.0.1:8765 {
+		flush_interval -1
+		transport http {
+			read_timeout 900s
+		}
+	}
+
+	reverse_proxy 127.0.0.1:8780
+}

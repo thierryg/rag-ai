@@ -1,0 +1,148 @@
+---
+argument_specs:
+  main:
+    short_description: Install the local-rag platform (system mode, CONTRACTS.md §1).
+    description:
+      - Creates the local-rag account, /opt/local-rag/.venv, /etc/local-rag and /var/lib/local-rag.
+      - Installs the package from a local wheel or an offline wheelhouse, never from PyPI by name only.
+      - Renders config.toml, writes or generates secrets.env (0600, no_log), installs hardened systemd units.
+    options:
+      local_rag_package_wheel:
+        type: path
+        default: ""
+        description: Wheel of local-rag-platform on the controller (python3 -m pip wheel --no-deps -w dist/ .).
+      local_rag_wheelhouse:
+        type: path
+        default: ""
+        description: Offline mode. Controller directory with every wheel; pip runs with --no-index.
+      local_rag_extras:
+        type: list
+        elements: str
+        choices: [mcp, server, code, all]
+        default: [server, mcp]
+        description: Optional extras; server enables local-rag-api.service, mcp enables local-rag-mcp.service.
+      local_rag_python:
+        type: str
+        default: ""
+        description: Python >= 3.11 interpreter on the host. Empty selects the per-distribution default.
+      local_rag_manage_packages:
+        type: bool
+        default: true
+        description: Install Python and acl with the system package manager.
+      local_rag_manage_services:
+        type: bool
+        default: true
+        description: Reload systemd and enable units. Set to false in containers without systemd.
+      local_rag_index_timer_enabled:
+        type: bool
+        default: true
+        description: Enable the daily reindexing timer.
+      local_rag_backup_timer_enabled:
+        type: bool
+        default: true
+        description: Enable the daily backup timer.
+      local_rag_secrets:
+        type: dict
+        default: {}
+        description:
+          - NAME to value mapping, normally from ansible-vault. Each of LOCAL_RAG_API_TOKEN, LOCAL_RAG_ADMIN_TOKEN
+            and LOCAL_RAG_MCP_TOKEN needs at least 32 characters.
+          - Empty generates the secrets on the host once and never overwrites them.
+      local_rag_llm_base_url:
+        type: str
+        default: http://127.0.0.1:11434/v1
+        description: OpenAI-compatible LLM endpoint.
+      local_rag_llm_model:
+        type: str
+        default: qwen2.5:0.5b
+        description: LLM model name.
+      local_rag_llm_context_window:
+        type: int
+        default: 8192
+        description: Context window configured on the LLM server.
+      local_rag_llm_max_tokens:
+        type: int
+        default: 1024
+        description: Maximum generated tokens.
+      local_rag_llm_timeout_s:
+        type: int
+        default: 300
+        description: LLM request timeout in seconds.
+      local_rag_embeddings_enabled:
+        type: bool
+        default: false
+        description: Enable vector search.
+      local_rag_embeddings_base_url:
+        type: str
+        default: http://127.0.0.1:11434/v1
+        description: Embeddings endpoint.
+      local_rag_embeddings_model:
+        type: str
+        default: bge-m3
+        description: Embeddings model.
+      local_rag_rerank_enabled:
+        type: bool
+        default: false
+        description: Enable the cross-encoder reranker.
+      local_rag_rerank_base_url:
+        type: str
+        default: http://127.0.0.1:9932/v1
+        description: Reranker endpoint (llama-server --reranking).
+      local_rag_rerank_model:
+        type: str
+        default: bge-reranker-v2-m3
+        description: Reranker model.
+      local_rag_retrieval_mode:
+        type: str
+        choices: [bm25, exact, vector, hybrid]
+        default: hybrid
+        description: Default retrieval mode.
+      local_rag_retrieval_k:
+        type: int
+        default: 6
+        description: Default number of passages.
+      local_rag_api_host:
+        type: str
+        default: 127.0.0.1
+        description: API listen address. Beyond loopback, the API requires its token.
+      local_rag_api_port:
+        type: int
+        default: 8780
+        description: API port.
+      local_rag_api_allowed_origins:
+        type: list
+        elements: str
+        default: []
+        description: CORS origins.
+      local_rag_api_log_questions:
+        type: bool
+        default: false
+        description: Log question text (personal data) to the journal.
+      local_rag_mcp_host:
+        type: str
+        default: 127.0.0.1
+        description: MCP listen address.
+      local_rag_mcp_port:
+        type: int
+        default: 8765
+        description: MCP port.
+      local_rag_default_groups:
+        type: list
+        elements: str
+        default: [public]
+        description: Groups of an authenticated caller without explicit groups.
+      local_rag_users:
+        type: dict
+        default: {}
+        description:
+          - security.users table (schema owned by the API work package).
+          - When not empty, the role adds the local-rag service account with admin = true.
+      local_rag_collections:
+        type: dict
+        default: {}
+        description: Collections, name to {path, groups, include, exclude, schedule}; include and exclude are glob lists.
+      local_rag_grammars:
+        type: list
+        elements: str
+        default: []
+        description: Opt-in tree-sitter grammars downloaded once from GitHub (needs the code extra). Never at run time.

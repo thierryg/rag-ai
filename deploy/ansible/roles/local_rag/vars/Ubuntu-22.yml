@@ -1,0 +1,4 @@
+---
+# Ubuntu 22.04 ships Python 3.10; python3.11 is in the universe component.
+local_rag_os_packages: [python3.11, python3.11-venv, acl]
+local_rag_os_python: /usr/bin/python3.11

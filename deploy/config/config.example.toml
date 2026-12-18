@@ -1,0 +1,127 @@
+# Example configuration for the local-rag platform.
+#
+# Locations (docs/architecture/CONTRACTS.md §1):
+#   system install : /etc/local-rag/config.toml   (0640 root:local-rag)
+#   user install   : ~/.config/local-rag/config.toml
+# Precedence: built-in defaults < /etc/local-rag/config.toml < ~/.config/local-rag/config.toml
+#             ($LOCAL_RAG_CONFIG replaces both files) < LOCAL_RAG_* environment variables.
+#
+# RULE: no secret in this file. A "*_env" key holds the NAME of the environment variable
+# that carries the secret; values live in secrets.env
+# (/etc/local-rag/secrets.env, 0600 root:root, read by systemd through EnvironmentFile=).
+#
+# This file is validated by tests/unit/test_deploy_config.py with local_rag.config.load_config.
+
+[paths]
+# SQLite index database. Empty = $XDG_DATA_HOME/local-rag/index.db.
+# install.sh --user rewrites these two paths to ~/.local/share/local-rag/.
+db = "/var/lib/local-rag/index.db"
+data_dir = "/var/lib/local-rag"
+
+[llm]
+# Local OpenAI-compatible server (CONTRACTS.md §4):
+#   Ollama            http://127.0.0.1:11434/v1
+#   llama-server      http://127.0.0.1:9931/v1
+#   vLLM              http://127.0.0.1:8000/v1
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5:0.5b"
+# Name of the variable holding the LLM server key (usually unnecessary locally).
+api_key_env = "LOCAL_RAG_LLM_KEY"
+# Context window actually configured on the server (Ollama num_ctx, llama-server --ctx-size).
+# A default-sized value (2048, 4096, 8192) reached by the prompt triggers the truncation alert.
+context_window = 8192
+max_tokens = 1024
+temperature = 0.1
+timeout_s = 300
+
+[embeddings]
+# Vector search: disabled by default (BM25 works on its own).
+enabled = false
+base_url = "http://127.0.0.1:11434/v1"
+model = "bge-m3"
+api_key_env = "LOCAL_RAG_EMBED_KEY"
+dimensions = 0            # 0 = dimension reported by the model
+batch_size = 32
+query_prefix = ""         # model-specific prefixes (e.g. "search_query: ")
+document_prefix = ""
+timeout_s = 120
+max_chars = 6000          # longer chunks are cut before embedding
+
+[rerank]
+# Cross-encoder reranker served by llama-server --reranking (CONTRACTS.md §4).
+enabled = false
+base_url = "http://127.0.0.1:9932/v1"
+model = "bge-reranker-v2-m3"
+api_key_env = "LOCAL_RAG_RERANK_KEY"
+candidates = 40
+timeout_s = 30
+max_chars = 4000
+
+[retrieval]
+mode = "hybrid"           # bm25 | exact | vector | hybrid
+k = 6
+rrf_k = 60
+lexical_candidates = 40
+vector_candidates = 40
+# Code chunking: "ast" uses tree-sitter grammars when cached (fallback: Python ast,
+# then line windows of code_max_lines).
+code_chunker = "ast"
+code_max_lines = 120
+# Grammar cache. Grammars are NEVER downloaded at run time unless code_grammar_download
+# is true; download them explicitly at install time (install.sh --with-grammars,
+# Ansible local_rag_grammars) or with "local-rag grammars download <language>...".
+# The services can only write under /var/lib/local-rag (ProtectSystem=strict).
+# install.sh --user rewrites this path to ~/.local/share/local-rag/grammars.
+code_grammar_dir = "/var/lib/local-rag/grammars"
+code_grammar_download = false
+
+[api]
+# Listen on loopback; TLS is terminated by a reverse proxy (deploy/proxy/).
+# Listening beyond loopback requires a token: the service refuses to start otherwise.
+host = "127.0.0.1"
+port = 8780
+token_env = "LOCAL_RAG_API_TOKEN"
+admin_token_env = "LOCAL_RAG_ADMIN_TOKEN"
+# Origins allowed for CORS (empty = same origin only).
+allowed_origins = []
+webchat = true
+admin_ui = true
+max_body_bytes = 1048576     # request body limit (bytes)
+rate_limit_per_minute = 120  # per client
+log_questions = false        # true writes question text to the journal (personal data)
+
+[mcp]
+host = "127.0.0.1"
+port = 8765
+token_env = "LOCAL_RAG_MCP_TOKEN"
+
+[security]
+# Groups granted to an authenticated caller with no explicit group.
+default_groups = ["public"]
+# User table (schema owned by the API work package, CONTRACTS.md). Empty = no per-user ACL.
+# As soon as it is NOT empty, the "local-rag" service account must be declared with
+# admin = true: the timer runs "local-rag index --all" under that account, and it
+# exits with code 5 (access denied) otherwise. Example:
+#   [security.users.local-rag]
+#   admin = true
+users = {}
+
+# Collections indexed by "local-rag index --all" (local-rag-index.timer unit).
+# include and exclude are lists of glob patterns.
+# The service runs as the local-rag account with ProtectHome=yes: a path under
+# /home requires the deploy/systemd/dropins/10-read-sources.conf drop-in and read
+# permission for the local-rag group (setfacl -R -m g:local-rag:rX <path>).
+
+[collections.docs]
+path = "/srv/local-rag/docs"
+groups = ["public"]
+include = ["**/*.md", "**/*.rst", "**/*.txt", "**/*.pdf"]
+exclude = ["**/.git/**", "**/node_modules/**"]
+schedule = "daily"
+
+[collections.code]
+path = "/srv/local-rag/code"
+groups = ["dev"]
+include = ["**/*.py", "**/*.c", "**/*.h", "**/*.rs", "**/*.go", "**/*.md"]
+exclude = ["**/.git/**", "**/build/**", "**/target/**", "**/.venv/**"]
+schedule = "daily"

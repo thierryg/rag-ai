@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "local-rag": {
+      "command": "/opt/local-rag/.venv/bin/python",
+      "args": [
+        "-m",
+        "local_rag.mcp_server",
+        "--db",
+        "/var/lib/local-rag/index.db"
+      ],
+      "disabled": false,
+      "autoApprove": []
+    },
+    "local-rag-http": {
+      "type": "streamableHttp",
+      "url": "http://127.0.0.1:8765/mcp",
+      "disabled": true,
+      "headers": {
+        "Authorization": "Bearer <TOKEN>"
+      },
+      "autoApprove": []
+    }
+  }
+}

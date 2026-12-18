@@ -1,0 +1,49 @@
+{
+  "env": {
+    "LOCAL_LLM_KEY": "local"
+  },
+  "security": {
+    "auth": {
+      "selectedType": "openai"
+    }
+  },
+  "model": {
+    "name": "qwen3-coder"
+  },
+  "modelProviders": {
+    "openai": [
+      {
+        "id": "qwen3-coder",
+        "name": "qwen3-coder (local)",
+        "envKey": "LOCAL_LLM_KEY",
+        "baseUrl": "http://127.0.0.1:11434/v1"
+      }
+    ]
+  },
+  "mcpServers": {
+    "local-rag": {
+      "command": "/opt/local-rag/.venv/bin/python",
+      "args": [
+        "-m",
+        "local_rag.mcp_server",
+        "--db",
+        "/var/lib/local-rag/index.db"
+      ],
+      "timeout": 600000,
+      "trust": false,
+      "includeTools": [
+        "list_collections",
+        "search_documents",
+        "search_code",
+        "get_source_lines",
+        "get_document_metadata"
+      ]
+    },
+    "local-rag-http": {
+      "httpUrl": "http://127.0.0.1:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer $LOCAL_RAG_MCP_TOKEN"
+      }
+    }
+  }
+}

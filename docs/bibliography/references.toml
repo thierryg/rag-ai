@@ -1,0 +1,842 @@
+# Verified bibliography — single source for references cited as [@key].
+# arXiv entries: generated from the arXiv API on 2026-12-18 (title, authors, date, identifier).
+
+[abootorabi2025]
+type = "article"
+title = "Ask in Any Modality: A Comprehensive Survey on Multimodal Retrieval-Augmented Generation"
+authors = ["Mohammad Mahdi Abootorabi", "Amirhosein Zobeiri", "Mahdi Dehghani", "Mohammadali Mohammadkhani", "Bardia Mohammadi", "Omid Ghahroodi", "et al."]
+year = 2025
+arxiv = "2502.08826"
+url = "https://arxiv.org/abs/2502.08826"
+verified = "2026-12-18 (arXiv API)"
+
+[anthropic2024contextual]
+type = "web"
+title = "Introducing Contextual Retrieval"
+authors = ["Anthropic"]
+year = 2024
+date = "2024-09-19"
+url = "https://www.anthropic.com/news/contextual-retrieval"
+verified = "official blog post"
+
+[anthropic2024mcp]
+type = "web"
+title = "Introducing the Model Context Protocol"
+authors = ["Anthropic"]
+year = 2024
+date = "2024-11-25"
+url = "https://www.anthropic.com/news/model-context-protocol"
+verified = "official blog post"
+
+[asai2023]
+type = "article"
+title = "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection"
+authors = ["Akari Asai", "Zeqiu Wu", "Yizhong Wang", "Avirup Sil", "Hannaneh Hajishirzi"]
+year = 2023
+arxiv = "2310.11511"
+url = "https://arxiv.org/abs/2310.11511"
+verified = "2026-12-18 (arXiv API)"
+
+[auer2024]
+type = "article"
+title = "Docling Technical Report"
+authors = ["Christoph Auer", "Maksym Lysak", "Ahmed Nassar", "Michele Dolfi", "Nikolaos Livathinos", "Panos Vagenas", "et al."]
+year = 2024
+arxiv = "2408.09869"
+url = "https://arxiv.org/abs/2408.09869"
+verified = "2026-12-18 (arXiv API)"
+
+[borgeaud2021]
+type = "article"
+title = "Improving language models by retrieving from trillions of tokens"
+authors = ["Sebastian Borgeaud", "Arthur Mensch", "Jordan Hoffmann", "Trevor Cai", "Eliza Rutherford", "Katie Millican", "et al."]
+year = 2021
+arxiv = "2112.04426"
+url = "https://arxiv.org/abs/2112.04426"
+verified = "2026-12-18 (arXiv API)"
+
+[chan2024]
+type = "article"
+title = "Don't Do RAG: When Cache-Augmented Generation is All You Need for Knowledge Tasks"
+authors = ["Brian J Chan", "Chao-Ting Chen", "Jui-Hung Cheng", "Hen-Hsen Huang"]
+year = 2024
+arxiv = "2412.15605"
+url = "https://arxiv.org/abs/2412.15605"
+verified = "2026-12-18 (arXiv API)"
+
+[chen2017]
+type = "article"
+title = "Reading Wikipedia to Answer Open-Domain Questions"
+authors = ["Danqi Chen", "Adam Fisch", "Jason Weston", "Antoine Bordes"]
+year = 2017
+arxiv = "1704.00051"
+url = "https://arxiv.org/abs/1704.00051"
+verified = "2026-12-18 (arXiv API)"
+
+[chen2024]
+type = "article"
+title = "M3-Embedding: Multi-Linguality, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation"
+authors = ["Jianlv Chen", "Shitao Xiao", "Peitian Zhang", "Kun Luo", "Defu Lian", "Zheng Liu"]
+year = 2024
+arxiv = "2402.03216"
+url = "https://arxiv.org/abs/2402.03216"
+verified = "2026-12-18 (arXiv API)"
+
+[colqwen2024]
+type = "web"
+title = "ColQwen2 — ColPali models based on Qwen2-VL (vidore)"
+authors = ["Illuin Technology / vidore"]
+year = 2024
+url = "https://huggingface.co/vidore"
+verified = "models published on Hugging Face"
+
+[cormack2009]
+type = "article"
+title = "Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods"
+authors = ["Gordon V. Cormack", "Charles L. A. Clarke", "Stefan Büttcher"]
+year = 2009
+venue = "SIGIR 2009"
+url = "https://doi.org/10.1145/1571941.1572114"
+verified = "classic reference, DOI"
+
+[douze2024]
+type = "article"
+title = "The Faiss library"
+authors = ["Matthijs Douze", "Alexandr Guzhva", "Chengqi Deng", "Jeff Johnson", "Gergely Szilvasy", "Pierre-Emmanuel Mazaré", "et al."]
+year = 2024
+arxiv = "2401.08281"
+url = "https://arxiv.org/abs/2401.08281"
+verified = "2026-12-18 (arXiv API)"
+
+[edge2024]
+type = "article"
+title = "From Local to Global: A Graph RAG Approach to Query-Focused Summarization"
+authors = ["Darren Edge", "Ha Trinh", "Newman Cheng", "Joshua Bradley", "Alex Chao", "Apurva Mody", "et al."]
+year = 2024
+arxiv = "2404.16130"
+url = "https://arxiv.org/abs/2404.16130"
+verified = "2026-12-18 (arXiv API)"
+
+[es2023]
+type = "article"
+title = "Ragas: Automated Evaluation of Retrieval Augmented Generation"
+authors = ["Shahul Es", "Jithin James", "Luis Espinosa-Anke", "Steven Schockaert"]
+year = 2023
+arxiv = "2309.15217"
+url = "https://arxiv.org/abs/2309.15217"
+verified = "2026-12-18 (arXiv API)"
+
+[faysse2024]
+type = "article"
+title = "ColPali: Efficient Document Retrieval with Vision Language Models"
+authors = ["Manuel Faysse", "Hugues Sibille", "Tony Wu", "Bilel Omrani", "Gautier Viaud", "Céline Hudelot", "et al."]
+year = 2024
+arxiv = "2407.01449"
+url = "https://arxiv.org/abs/2407.01449"
+verified = "2026-12-18 (arXiv API)"
+
+[formal2021]
+type = "article"
+title = "SPLADE: Sparse Lexical and Expansion Model for First Stage Ranking"
+authors = ["Thibault Formal", "Benjamin Piwowarski", "Stéphane Clinchant"]
+year = 2021
+arxiv = "2107.05720"
+url = "https://arxiv.org/abs/2107.05720"
+verified = "2026-12-18 (arXiv API)"
+
+[gao2022]
+type = "article"
+title = "Precise Zero-Shot Dense Retrieval without Relevance Labels"
+authors = ["Luyu Gao", "Xueguang Ma", "Jimmy Lin", "Jamie Callan"]
+year = 2022
+arxiv = "2212.10496"
+url = "https://arxiv.org/abs/2212.10496"
+verified = "2026-12-18 (arXiv API)"
+
+[gao2023]
+type = "article"
+title = "Retrieval-Augmented Generation for Large Language Models: A Survey"
+authors = ["Yunfan Gao", "Yun Xiong", "Xinyu Gao", "Kangxiang Jia", "Jinliu Pan", "Yuxi Bi", "et al."]
+year = 2023
+arxiv = "2312.10997"
+url = "https://arxiv.org/abs/2312.10997"
+verified = "2026-12-18 (arXiv API)"
+
+[gao2024]
+type = "article"
+title = "Modular RAG: Transforming RAG Systems into LEGO-like Reconfigurable Frameworks"
+authors = ["Yunfan Gao", "Yun Xiong", "Meng Wang", "Haofen Wang"]
+year = 2024
+arxiv = "2407.21059"
+url = "https://arxiv.org/abs/2407.21059"
+verified = "2026-12-18 (arXiv API)"
+
+[gunther2024]
+type = "article"
+title = "Late Chunking: Contextual Chunk Embeddings Using Long-Context Embedding Models"
+authors = ["Michael Günther", "Isabelle Mohr", "Daniel James Williams", "Bo Wang", "Han Xiao"]
+year = 2024
+arxiv = "2409.04701"
+url = "https://arxiv.org/abs/2409.04701"
+verified = "2026-12-18 (arXiv API)"
+
+[guo2024]
+type = "article"
+title = "LightRAG: Simple and Fast Retrieval-Augmented Generation"
+authors = ["Zirui Guo", "Lianghao Xia", "Yanhua Yu", "Tu Ao", "Chao Huang"]
+year = 2024
+arxiv = "2410.05779"
+url = "https://arxiv.org/abs/2410.05779"
+verified = "2026-12-18 (arXiv API)"
+
+[gutierrez2024]
+type = "article"
+title = "HippoRAG: Neurobiologically Inspired Long-Term Memory for Large Language Models"
+authors = ["Bernal Jiménez Gutiérrez", "Yiheng Shu", "Yu Gu", "Michihiro Yasunaga", "Yu Su"]
+year = 2024
+arxiv = "2405.14831"
+url = "https://arxiv.org/abs/2405.14831"
+verified = "2026-12-18 (arXiv API)"
+
+[guu2020]
+type = "article"
+title = "REALM: Retrieval-Augmented Language Model Pre-Training"
+authors = ["Kelvin Guu", "Kenton Lee", "Zora Tung", "Panupong Pasupat", "Ming-Wei Chang"]
+year = 2020
+arxiv = "2002.08909"
+url = "https://arxiv.org/abs/2002.08909"
+verified = "2026-12-18 (arXiv API)"
+
+[he2024]
+type = "article"
+title = "G-Retriever: Retrieval-Augmented Generation for Textual Graph Understanding and Question Answering"
+authors = ["Xiaoxin He", "Yijun Tian", "Yifei Sun", "Nitesh V. Chawla", "Thomas Laurent", "Yann LeCun", "et al."]
+year = 2024
+arxiv = "2402.07630"
+url = "https://arxiv.org/abs/2402.07630"
+verified = "2026-12-18 (arXiv API)"
+
+[izacard2020]
+type = "article"
+title = "Leveraging Passage Retrieval with Generative Models for Open Domain Question Answering"
+authors = ["Gautier Izacard", "Edouard Grave"]
+year = 2020
+arxiv = "2007.01282"
+url = "https://arxiv.org/abs/2007.01282"
+verified = "2026-12-18 (arXiv API)"
+
+[izacard2022]
+type = "article"
+title = "Atlas: Few-shot Learning with Retrieval Augmented Language Models"
+authors = ["Gautier Izacard", "Patrick Lewis", "Maria Lomeli", "Lucas Hosseini", "Fabio Petroni", "Timo Schick", "et al."]
+year = 2022
+arxiv = "2208.03299"
+url = "https://arxiv.org/abs/2208.03299"
+verified = "2026-12-18 (arXiv API)"
+
+[jegou2011]
+type = "article"
+title = "Product Quantization for Nearest Neighbor Search"
+authors = ["Hervé Jégou", "Matthijs Douze", "Cordelia Schmid"]
+year = 2011
+venue = "IEEE TPAMI 33(1)"
+url = "https://doi.org/10.1109/TPAMI.2010.57"
+verified = "classic reference, DOI"
+
+[jeong2024]
+type = "article"
+title = "Adaptive-RAG: Learning to Adapt Retrieval-Augmented Large Language Models through Question Complexity"
+authors = ["Soyeong Jeong", "Jinheon Baek", "Sukmin Cho", "Sung Ju Hwang", "Jong C. Park"]
+year = 2024
+arxiv = "2403.14403"
+url = "https://arxiv.org/abs/2403.14403"
+verified = "2026-12-18 (arXiv API)"
+
+[jeong2025]
+type = "article"
+title = "VideoRAG: Retrieval-Augmented Generation over Video Corpus"
+authors = ["Soyeong Jeong", "Kangsan Kim", "Jinheon Baek", "Sung Ju Hwang"]
+year = 2025
+arxiv = "2501.05874"
+url = "https://arxiv.org/abs/2501.05874"
+verified = "2026-12-18 (arXiv API)"
+
+[jiang2023]
+type = "article"
+title = "LongLLMLingua: Accelerating and Enhancing LLMs in Long Context Scenarios via Prompt Compression"
+authors = ["Huiqiang Jiang", "Qianhui Wu", "Xufang Luo", "Dongsheng Li", "Chin-Yew Lin", "Yuqing Yang", "et al."]
+year = 2023
+arxiv = "2310.06839"
+url = "https://arxiv.org/abs/2310.06839"
+verified = "2026-12-18 (arXiv API)"
+
+[jiang2023b]
+type = "article"
+title = "Active Retrieval Augmented Generation"
+authors = ["Zhengbao Jiang", "Frank F. Xu", "Luyu Gao", "Zhiqing Sun", "Qian Liu", "Jane Dwivedi-Yu", "et al."]
+year = 2023
+arxiv = "2305.06983"
+url = "https://arxiv.org/abs/2305.06983"
+verified = "2026-12-18 (arXiv API)"
+
+[johnson2017]
+type = "article"
+title = "Billion-scale similarity search with GPUs"
+authors = ["Jeff Johnson", "Matthijs Douze", "Hervé Jégou"]
+year = 2017
+arxiv = "1702.08734"
+url = "https://arxiv.org/abs/1702.08734"
+verified = "2026-12-18 (arXiv API)"
+
+[karpukhin2020]
+type = "article"
+title = "Dense Passage Retrieval for Open-Domain Question Answering"
+authors = ["Vladimir Karpukhin", "Barlas Oğuz", "Sewon Min", "Patrick Lewis", "Ledell Wu", "Sergey Edunov", "et al."]
+year = 2020
+arxiv = "2004.04906"
+url = "https://arxiv.org/abs/2004.04906"
+verified = "2026-12-18 (arXiv API)"
+
+[khandelwal2019]
+type = "article"
+title = "Generalization through Memorization: Nearest Neighbor Language Models"
+authors = ["Urvashi Khandelwal", "Omer Levy", "Dan Jurafsky", "Luke Zettlemoyer", "Mike Lewis"]
+year = 2019
+arxiv = "1911.00172"
+url = "https://arxiv.org/abs/1911.00172"
+verified = "2026-12-18 (arXiv API)"
+
+[khattab2020]
+type = "article"
+title = "ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT"
+authors = ["Omar Khattab", "Matei Zaharia"]
+year = 2020
+arxiv = "2004.12832"
+url = "https://arxiv.org/abs/2004.12832"
+verified = "2026-12-18 (arXiv API)"
+
+[kwon2023]
+type = "article"
+title = "Efficient Memory Management for Large Language Model Serving with PagedAttention"
+authors = ["Woosuk Kwon", "Zhuohan Li", "Siyuan Zhuang", "Ying Sheng", "Lianmin Zheng", "Cody Hao Yu", "et al."]
+year = 2023
+arxiv = "2309.06180"
+url = "https://arxiv.org/abs/2309.06180"
+verified = "2026-12-18 (arXiv API)"
+
+[langchain-parentdoc]
+type = "web"
+title = "Parent Document Retriever"
+authors = ["LangChain"]
+year = 2023
+url = "https://python.langchain.com/"
+verified = "official documentation"
+
+[lee2019]
+type = "article"
+title = "Latent Retrieval for Weakly Supervised Open Domain Question Answering"
+authors = ["Kenton Lee", "Ming-Wei Chang", "Kristina Toutanova"]
+year = 2019
+arxiv = "1906.00300"
+url = "https://arxiv.org/abs/1906.00300"
+verified = "2026-12-18 (arXiv API)"
+
+[lewis2020]
+type = "article"
+title = "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks"
+authors = ["Patrick Lewis", "Ethan Perez", "Aleksandra Piktus", "Fabio Petroni", "Vladimir Karpukhin", "Naman Goyal", "et al."]
+year = 2020
+arxiv = "2005.11401"
+url = "https://arxiv.org/abs/2005.11401"
+verified = "2026-12-18 (arXiv API)"
+
+[liu2023]
+type = "article"
+title = "Lost in the Middle: How Language Models Use Long Contexts"
+authors = ["Nelson F. Liu", "Kevin Lin", "John Hewitt", "Ashwin Paranjape", "Michele Bevilacqua", "Fabio Petroni", "et al."]
+year = 2023
+arxiv = "2307.03172"
+url = "https://arxiv.org/abs/2307.03172"
+verified = "2026-12-18 (arXiv API)"
+
+[llamaindex-sentencewindow]
+type = "web"
+title = "Metadata Replacement + Node Sentence Window / Auto-Merging Retriever"
+authors = ["LlamaIndex"]
+year = 2023
+url = "https://docs.llamaindex.ai/"
+verified = "official documentation"
+
+[malkov2016]
+type = "article"
+title = "Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs"
+authors = ["Yu. A. Malkov", "D. A. Yashunin"]
+year = 2016
+arxiv = "1603.09320"
+url = "https://arxiv.org/abs/1603.09320"
+verified = "2026-12-18 (arXiv API)"
+
+[mcp2026spec]
+type = "web"
+title = "Model Context Protocol Specification, revision 2026-07-28"
+authors = ["Model Context Protocol project"]
+year = 2026
+url = "https://modelcontextprotocol.io/specification/2026-07-28"
+verified = "2026-12-18"
+
+[microsoft2024lazygraphrag]
+type = "web"
+title = "LazyGraphRAG: Setting a new standard for quality and cost"
+authors = ["Microsoft Research"]
+year = 2024
+date = "2024-11-25"
+url = "https://www.microsoft.com/en-us/research/blog/lazygraphrag-setting-a-new-standard-for-quality-and-cost/"
+verified = "official blog post"
+
+[muennighoff2022]
+type = "article"
+title = "MTEB: Massive Text Embedding Benchmark"
+authors = ["Niklas Muennighoff", "Nouamane Tazi", "Loïc Magne", "Nils Reimers"]
+year = 2022
+arxiv = "2210.07316"
+url = "https://arxiv.org/abs/2210.07316"
+verified = "2026-12-18 (arXiv API)"
+
+[nogueira2019]
+type = "article"
+title = "Passage Re-ranking with BERT"
+authors = ["Rodrigo Nogueira", "Kyunghyun Cho"]
+year = 2019
+arxiv = "1901.04085"
+url = "https://arxiv.org/abs/1901.04085"
+verified = "2026-12-18 (arXiv API)"
+
+[nogueira2020]
+type = "article"
+title = "Document Ranking with a Pretrained Sequence-to-Sequence Model"
+authors = ["Rodrigo Nogueira", "Zhiying Jiang", "Jimmy Lin"]
+year = 2020
+arxiv = "2003.06713"
+url = "https://arxiv.org/abs/2003.06713"
+verified = "2026-12-18 (arXiv API)"
+
+[ovadia2023]
+type = "article"
+title = "Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs"
+authors = ["Oded Ovadia", "Menachem Brief", "Moshik Mishaeli", "Oren Elisha"]
+year = 2023
+arxiv = "2312.05934"
+url = "https://arxiv.org/abs/2312.05934"
+verified = "2026-12-18 (arXiv API)"
+
+[packer2023]
+type = "article"
+title = "MemGPT: Towards LLMs as Operating Systems"
+authors = ["Charles Packer", "Sarah Wooders", "Kevin Lin", "Vivian Fang", "Shishir G. Patil", "Ion Stoica", "et al."]
+year = 2023
+arxiv = "2310.08560"
+url = "https://arxiv.org/abs/2310.08560"
+verified = "2026-12-18 (arXiv API)"
+
+[peng2024]
+type = "article"
+title = "Graph Retrieval-Augmented Generation: A Survey"
+authors = ["Boci Peng", "Yun Zhu", "Yongchao Liu", "Xiaohe Bo", "Haizhou Shi", "Chuntao Hong", "et al."]
+year = 2024
+arxiv = "2408.08921"
+url = "https://arxiv.org/abs/2408.08921"
+verified = "2026-12-18 (arXiv API)"
+
+[press2022]
+type = "article"
+title = "Measuring and Narrowing the Compositionality Gap in Language Models"
+authors = ["Ofir Press", "Muru Zhang", "Sewon Min", "Ludwig Schmidt", "Noah A. Smith", "Mike Lewis"]
+year = 2022
+arxiv = "2210.03350"
+url = "https://arxiv.org/abs/2210.03350"
+verified = "2026-12-18 (arXiv API)"
+
+[qian2024]
+type = "article"
+title = "MemoRAG: Boosting Long Context Processing with Global Memory-Enhanced Retrieval Augmentation"
+authors = ["Hongjin Qian", "Zheng Liu", "Peitian Zhang", "Kelong Mao", "Defu Lian", "Zhicheng Dou", "et al."]
+year = 2024
+arxiv = "2409.05591"
+url = "https://arxiv.org/abs/2409.05591"
+verified = "2026-12-18 (arXiv API)"
+
+[qu2020]
+type = "article"
+title = "Open-Retrieval Conversational Question Answering"
+authors = ["Chen Qu", "Liu Yang", "Cen Chen", "Minghui Qiu", "W. Bruce Croft", "Mohit Iyyer"]
+year = 2020
+arxiv = "2005.11364"
+url = "https://arxiv.org/abs/2005.11364"
+verified = "2026-12-18 (arXiv API)"
+
+[rackauckas2024]
+type = "article"
+title = "RAG-Fusion: a New Take on Retrieval-Augmented Generation"
+authors = ["Zackary Rackauckas"]
+year = 2024
+arxiv = "2402.03367"
+url = "https://arxiv.org/abs/2402.03367"
+verified = "2026-12-18 (arXiv API)"
+
+[rajacsp-rag20]
+type = "web"
+title = "Meet 20 RAG family members"
+authors = ["Raja CSP"]
+year = 2025
+url = "https://blogs.rajacsp.com/meet-20-rag-family-members.html"
+verified = "popular-science source cited by the project sponsor"
+
+[raudaschl2023ragfusion]
+type = "web"
+title = "RAG-Fusion (repository and article \"Forget RAG, the Future is RAG-Fusion\")"
+authors = ["Adrian H. Raudaschl"]
+year = 2023
+url = "https://github.com/Raudaschl/rag-fusion"
+verified = "GitHub repository"
+
+[reimers2019]
+type = "article"
+title = "Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks"
+authors = ["Nils Reimers", "Iryna Gurevych"]
+year = 2019
+arxiv = "1908.10084"
+url = "https://arxiv.org/abs/1908.10084"
+verified = "2026-12-18 (arXiv API)"
+
+[robertson2009]
+type = "article"
+title = "The Probabilistic Relevance Framework: BM25 and Beyond"
+authors = ["Stephen Robertson", "Hugo Zaragoza"]
+year = 2009
+venue = "Foundations and Trends in Information Retrieval 3(4)"
+url = "https://doi.org/10.1561/1500000019"
+verified = "classic reference, DOI"
+
+[santhanam2021]
+type = "article"
+title = "ColBERTv2: Effective and Efficient Retrieval via Lightweight Late Interaction"
+authors = ["Keshav Santhanam", "Omar Khattab", "Jon Saad-Falcon", "Christopher Potts", "Matei Zaharia"]
+year = 2021
+arxiv = "2112.01488"
+url = "https://arxiv.org/abs/2112.01488"
+verified = "2026-12-18 (arXiv API)"
+
+[sarthi2024]
+type = "article"
+title = "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval"
+authors = ["Parth Sarthi", "Salman Abdullah", "Aditi Tuli", "Shubh Khanna", "Anna Goldie", "Christopher D. Manning"]
+year = 2024
+arxiv = "2401.18059"
+url = "https://arxiv.org/abs/2401.18059"
+verified = "2026-12-18 (arXiv API)"
+
+[schick2023]
+type = "article"
+title = "Toolformer: Language Models Can Teach Themselves to Use Tools"
+authors = ["Timo Schick", "Jane Dwivedi-Yu", "Roberto Dessì", "Roberta Raileanu", "Maria Lomeli", "Luke Zettlemoyer", "et al."]
+year = 2023
+arxiv = "2302.04761"
+url = "https://arxiv.org/abs/2302.04761"
+verified = "2026-12-18 (arXiv API)"
+
+[shao2023]
+type = "article"
+title = "Enhancing Retrieval-Augmented Large Language Models with Iterative Retrieval-Generation Synergy"
+authors = ["Zhihong Shao", "Yeyun Gong", "Yelong Shen", "Minlie Huang", "Nan Duan", "Weizhu Chen"]
+year = 2023
+arxiv = "2305.15294"
+url = "https://arxiv.org/abs/2305.15294"
+verified = "2026-12-18 (arXiv API)"
+
+[singh2025]
+type = "article"
+title = "Agentic Retrieval-Augmented Generation: A Survey on Agentic RAG"
+authors = ["Aditi Singh", "Abul Ehtesham", "Saket Kumar", "Tala Talaei Khoei", "Athanasios V. Vasilakos"]
+year = 2025
+arxiv = "2501.09136"
+url = "https://arxiv.org/abs/2501.09136"
+verified = "2026-12-18 (arXiv API)"
+
+[su2024]
+type = "article"
+title = "DRAGIN: Dynamic Retrieval Augmented Generation based on the Information Needs of Large Language Models"
+authors = ["Weihang Su", "Yichen Tang", "Qingyao Ai", "Zhijing Wu", "Yiqun Liu"]
+year = 2024
+arxiv = "2403.10081"
+url = "https://arxiv.org/abs/2403.10081"
+verified = "2026-12-18 (arXiv API)"
+
+[subramanya2019]
+type = "article"
+title = "DiskANN: Fast Accurate Billion-point Nearest Neighbor Search on a Single Node"
+authors = ["Suhas Jayaram Subramanya", "et al."]
+year = 2019
+venue = "NeurIPS 2019"
+url = "https://papers.nips.cc/paper/9527"
+verified = "NeurIPS proceedings"
+
+[sun2023]
+type = "article"
+title = "Is ChatGPT Good at Search? Investigating Large Language Models as Re-Ranking Agents"
+authors = ["Weiwei Sun", "Lingyong Yan", "Xinyu Ma", "Shuaiqiang Wang", "Pengjie Ren", "Zhumin Chen", "et al."]
+year = 2023
+arxiv = "2304.09542"
+url = "https://arxiv.org/abs/2304.09542"
+verified = "2026-12-18 (arXiv API)"
+
+[sun2023b]
+type = "article"
+title = "Think-on-Graph: Deep and Responsible Reasoning of Large Language Model on Knowledge Graph"
+authors = ["Jiashuo Sun", "Chengjin Xu", "Lumingyuan Tang", "Saizhuo Wang", "Chen Lin", "Yeyun Gong", "et al."]
+year = 2023
+arxiv = "2307.07697"
+url = "https://arxiv.org/abs/2307.07697"
+verified = "2026-12-18 (arXiv API)"
+
+[thakur2021]
+type = "article"
+title = "BEIR: A Heterogenous Benchmark for Zero-shot Evaluation of Information Retrieval Models"
+authors = ["Nandan Thakur", "Nils Reimers", "Andreas Rücklé", "Abhishek Srivastava", "Iryna Gurevych"]
+year = 2021
+arxiv = "2104.08663"
+url = "https://arxiv.org/abs/2104.08663"
+verified = "2026-12-18 (arXiv API)"
+
+[trivedi2022]
+type = "article"
+title = "Interleaving Retrieval with Chain-of-Thought Reasoning for Knowledge-Intensive Multi-Step Questions"
+authors = ["Harsh Trivedi", "Niranjan Balasubramanian", "Tushar Khot", "Ashish Sabharwal"]
+year = 2022
+arxiv = "2212.10509"
+url = "https://arxiv.org/abs/2212.10509"
+verified = "2026-12-18 (arXiv API)"
+
+[wang2022]
+type = "article"
+title = "Text Embeddings by Weakly-Supervised Contrastive Pre-training"
+authors = ["Liang Wang", "Nan Yang", "Xiaolong Huang", "Binxing Jiao", "Linjun Yang", "Daxin Jiang", "et al."]
+year = 2022
+arxiv = "2212.03533"
+url = "https://arxiv.org/abs/2212.03533"
+verified = "2026-12-18 (arXiv API)"
+
+[wang2023]
+type = "article"
+title = "Query2doc: Query Expansion with Large Language Models"
+authors = ["Liang Wang", "Nan Yang", "Furu Wei"]
+year = 2023
+arxiv = "2303.07678"
+url = "https://arxiv.org/abs/2303.07678"
+verified = "2026-12-18 (arXiv API)"
+
+[wang2024]
+type = "article"
+title = "Speculative RAG: Enhancing Retrieval Augmented Generation through Drafting"
+authors = ["Zilong Wang", "Zifeng Wang", "Long Le", "Huaixiu Steven Zheng", "Swaroop Mishra", "Vincent Perot", "et al."]
+year = 2024
+arxiv = "2407.08223"
+url = "https://arxiv.org/abs/2407.08223"
+verified = "2026-12-18 (arXiv API)"
+
+[wang2024b]
+type = "article"
+title = "CodeRAG-Bench: Can Retrieval Augment Code Generation?"
+authors = ["Zora Zhiruo Wang", "Akari Asai", "Xinyan Velocity Yu", "Frank F. Xu", "Yiqing Xie", "Graham Neubig", "et al."]
+year = 2024
+arxiv = "2406.14497"
+url = "https://arxiv.org/abs/2406.14497"
+verified = "2026-12-18 (arXiv API)"
+
+[xiong2024]
+type = "article"
+title = "Benchmarking Retrieval-Augmented Generation for Medicine"
+authors = ["Guangzhi Xiong", "Qiao Jin", "Zhiyong Lu", "Aidong Zhang"]
+year = 2024
+arxiv = "2402.13178"
+url = "https://arxiv.org/abs/2402.13178"
+verified = "2026-12-18 (arXiv API)"
+
+[xu2023]
+type = "article"
+title = "RECOMP: Improving Retrieval-Augmented LMs with Compression and Selective Augmentation"
+authors = ["Fangyuan Xu", "Weijia Shi", "Eunsol Choi"]
+year = 2023
+arxiv = "2310.04408"
+url = "https://arxiv.org/abs/2310.04408"
+verified = "2026-12-18 (arXiv API)"
+
+[xu2023b]
+type = "article"
+title = "Retrieval meets Long Context Large Language Models"
+authors = ["Peng Xu", "Wei Ping", "Xianchao Wu", "Lawrence McAfee", "Chen Zhu", "Zihan Liu", "et al."]
+year = 2023
+arxiv = "2310.03025"
+url = "https://arxiv.org/abs/2310.03025"
+verified = "2026-12-18 (arXiv API)"
+
+[yamaguchi2014]
+type = "article"
+title = "Modeling and Discovering Vulnerabilities with Code Property Graphs"
+authors = ["Fabian Yamaguchi", "Nico Golde", "Daniel Arp", "Konrad Rieck"]
+year = 2014
+venue = "IEEE S&P 2014"
+url = "https://doi.org/10.1109/SP.2014.44"
+verified = "classic reference, DOI"
+
+[yan2024]
+type = "article"
+title = "Corrective Retrieval Augmented Generation"
+authors = ["Shi-Qi Yan", "Jia-Chen Gu", "Yun Zhu", "Zhen-Hua Ling"]
+year = 2024
+arxiv = "2401.15884"
+url = "https://arxiv.org/abs/2401.15884"
+verified = "2026-12-18 (arXiv API)"
+
+[yao2022]
+type = "article"
+title = "ReAct: Synergizing Reasoning and Acting in Language Models"
+authors = ["Shunyu Yao", "Jeffrey Zhao", "Dian Yu", "Nan Du", "Izhak Shafran", "Karthik Narasimhan", "et al."]
+year = 2022
+arxiv = "2210.03629"
+url = "https://arxiv.org/abs/2210.03629"
+verified = "2026-12-18 (arXiv API)"
+
+[yu2023]
+type = "article"
+title = "Chain-of-Note: Enhancing Robustness in Retrieval-Augmented Language Models"
+authors = ["Wenhao Yu", "Hongming Zhang", "Xiaoman Pan", "Kaixin Ma", "Hongwei Wang", "Dong Yu"]
+year = 2023
+arxiv = "2311.09210"
+url = "https://arxiv.org/abs/2311.09210"
+verified = "2026-12-18 (arXiv API)"
+
+[yu2024]
+type = "article"
+title = "VisRAG: Vision-based Retrieval-augmented Generation on Multi-modality Documents"
+authors = ["Shi Yu", "Chaoyue Tang", "Bokai Xu", "Junbo Cui", "Junhao Ran", "Yukun Yan", "et al."]
+year = 2024
+arxiv = "2410.10594"
+url = "https://arxiv.org/abs/2410.10594"
+verified = "2026-12-18 (arXiv API)"
+
+[zhang2023]
+type = "article"
+title = "RepoCoder: Repository-Level Code Completion Through Iterative Retrieval and Generation"
+authors = ["Fengji Zhang", "Bei Chen", "Yue Zhang", "Jacky Keung", "Jin Liu", "Daoguang Zan", "et al."]
+year = 2023
+arxiv = "2303.12570"
+url = "https://arxiv.org/abs/2303.12570"
+verified = "2026-12-18 (arXiv API)"
+
+[zhang2024]
+type = "article"
+title = "RAFT: Adapting Language Model to Domain Specific RAG"
+authors = ["Tianjun Zhang", "Shishir G. Patil", "Naman Jain", "Sheng Shen", "Matei Zaharia", "Ion Stoica", "et al."]
+year = 2024
+arxiv = "2403.10131"
+url = "https://arxiv.org/abs/2403.10131"
+verified = "2026-12-18 (arXiv API)"
+
+[zheng2023]
+type = "article"
+title = "SGLang: Efficient Execution of Structured Language Model Programs"
+authors = ["Lianmin Zheng", "Liangsheng Yin", "Zhiqiang Xie", "Chuyue Sun", "Jeff Huang", "Cody Hao Yu", "et al."]
+year = 2023
+arxiv = "2312.07104"
+url = "https://arxiv.org/abs/2312.07104"
+verified = "2026-12-18 (arXiv API)"
+
+[zhou2022]
+type = "article"
+title = "Least-to-Most Prompting Enables Complex Reasoning in Large Language Models"
+authors = ["Denny Zhou", "Nathanael Schärli", "Le Hou", "Jason Wei", "Nathan Scales", "Xuezhi Wang", "et al."]
+year = 2022
+arxiv = "2205.10625"
+url = "https://arxiv.org/abs/2205.10625"
+verified = "2026-12-18 (arXiv API)"
+
+[ma2023]
+type = "article"
+title = "Query Rewriting for Retrieval-Augmented Large Language Models"
+authors = ["Xinbei Ma", "et al."]
+year = 2023
+arxiv = "2305.14283"
+url = "https://arxiv.org/abs/2305.14283"
+verified = "2026-12-18 (arXiv API)"
+
+[zheng2023stepback]
+type = "article"
+title = "Take a Step Back: Evoking Reasoning via Abstraction in Large Language Models"
+authors = ["Huaixiu Steven Zheng", "et al."]
+year = 2023
+arxiv = "2310.06117"
+url = "https://arxiv.org/abs/2310.06117"
+verified = "2026-12-18 (arXiv API)"
+
+[formal2021b]
+type = "article"
+title = "SPLADE v2: Sparse Lexical and Expansion Model for Information Retrieval"
+authors = ["Thibault Formal", "et al."]
+year = 2021
+arxiv = "2109.10086"
+url = "https://arxiv.org/abs/2109.10086"
+verified = "2026-12-18 (arXiv API)"
+
+[santhanam2022]
+type = "article"
+title = "PLAID: An Efficient Engine for Late Interaction Retrieval"
+authors = ["Keshav Santhanam", "et al."]
+year = 2022
+arxiv = "2205.09707"
+url = "https://arxiv.org/abs/2205.09707"
+verified = "2026-12-18 (arXiv API)"
+
+[radford2021]
+type = "article"
+title = "Learning Transferable Visual Models From Natural Language Supervision"
+authors = ["Alec Radford", "et al."]
+year = 2021
+arxiv = "2103.00020"
+url = "https://arxiv.org/abs/2103.00020"
+verified = "2026-12-18 (arXiv API)"
+
+[radford2022]
+type = "article"
+title = "Robust Speech Recognition via Large-Scale Weak Supervision"
+authors = ["Alec Radford", "et al."]
+year = 2022
+arxiv = "2212.04356"
+url = "https://arxiv.org/abs/2212.04356"
+verified = "2026-12-18 (arXiv API)"
+
+[greshake2023]
+type = "article"
+title = "Not what you've signed up for: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection"
+authors = ["Kai Greshake", "et al."]
+year = 2023
+arxiv = "2302.12173"
+url = "https://arxiv.org/abs/2302.12173"
+verified = "2026-12-18 (arXiv API)"
+
+[wallace2024]
+type = "article"
+title = "The Instruction Hierarchy: Training LLMs to Prioritize Privileged Instructions"
+authors = ["Eric Wallace", "et al."]
+year = 2024
+arxiv = "2404.13208"
+url = "https://arxiv.org/abs/2404.13208"
+verified = "2026-12-18 (arXiv API)"
+
+[zheng2023judge]
+type = "article"
+title = "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena"
+authors = ["Lianmin Zheng", "et al."]
+year = 2023
+arxiv = "2306.05685"
+url = "https://arxiv.org/abs/2306.05685"
+verified = "2026-12-18 (arXiv API)"

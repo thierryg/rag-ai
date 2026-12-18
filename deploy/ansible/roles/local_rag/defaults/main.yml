@@ -1,0 +1,59 @@
+---
+# local_rag role defaults. Every variable is described in meta/argument_specs.yml.
+# Locations follow docs/architecture/CONTRACTS.md §1 and are not meant to change.
+
+# --- Package -----------------------------------------------------------------
+# Wheel of the local-rag-platform package on the CONTROLLER, built from the repository:
+#   python3 -m pip wheel --no-deps -w dist/ .
+local_rag_package_wheel: ""
+# Offline mode: directory on the CONTROLLER holding every wheel (package and dependencies),
+# built with: python3 -m pip wheel -w wheelhouse/ ".[server,mcp]"
+local_rag_wheelhouse: ""
+local_rag_extras: [server, mcp]
+# Python interpreter (>= 3.11). Empty = per-distribution default from vars/.
+local_rag_python: ""
+local_rag_manage_packages: true
+
+# --- systemd -----------------------------------------------------------------
+# false for containers without systemd: units are installed but not enabled.
+local_rag_manage_services: true
+local_rag_index_timer_enabled: true
+local_rag_backup_timer_enabled: true
+
+# --- Secrets -----------------------------------------------------------------
+# Mapping NAME -> value, normally from an ansible-vault file (group_vars/*/vault.yml).
+# Empty = generated on the host once (secrets.token_urlsafe(32)), never overwritten.
+local_rag_secrets: {}
+
+# --- Configuration (rendered into /etc/local-rag/config.toml) -----------------
+local_rag_llm_base_url: http://127.0.0.1:11434/v1
+local_rag_llm_model: qwen2.5:0.5b
+local_rag_llm_context_window: 8192
+local_rag_llm_max_tokens: 1024
+local_rag_llm_timeout_s: 300
+local_rag_embeddings_enabled: false
+local_rag_embeddings_base_url: http://127.0.0.1:11434/v1
+local_rag_embeddings_model: bge-m3
+local_rag_rerank_enabled: false
+local_rag_rerank_base_url: http://127.0.0.1:9932/v1
+local_rag_rerank_model: bge-reranker-v2-m3
+local_rag_retrieval_mode: hybrid
+local_rag_retrieval_k: 6
+local_rag_api_host: 127.0.0.1
+local_rag_api_port: 8780
+local_rag_api_allowed_origins: []
+local_rag_api_log_questions: false
+local_rag_mcp_host: 127.0.0.1
+local_rag_mcp_port: 8765
+local_rag_default_groups: [public]
+# security.users table (schema owned by the API work package). When it is not empty,
+# the role adds the "local-rag" service account with admin = true, which the
+# reindexing timer needs ("local-rag index --all" exits with code 5 otherwise).
+local_rag_users: {}
+# Collections: name -> {path, groups, include, exclude, schedule}; include/exclude are glob lists.
+local_rag_collections: {}
+
+# --- tree-sitter grammars (opt-in, network access to GitHub) ------------------
+# Downloaded once at deployment time into /var/lib/local-rag/grammars, never at run time.
+# Requires the "code" extra. Example: [python, c, rust]
+local_rag_grammars: []

@@ -1,0 +1,215 @@
+[[term]]
+name = "GraphRAG"
+aliases = ["Microsoft Graph RAG"]
+definition = "Microsoft Research method that uses an LLM to extract a graph of entities and relations, partitions it into hierarchical communities (Leiden), and pre-generates one report per community to answer global questions through map-reduce."
+see_also = ["Community Report", "Leiden", "Global Search", "Local Search"]
+
+[[term]]
+name = "LazyGraphRAG"
+aliases = []
+definition = "GraphRAG variant that replaces LLM extraction at indexing time with NLP noun-phrase extraction and defers LLM use to query time, under a relevance-test budget."
+see_also = ["GraphRAG", "Relevance Test Budget"]
+
+[[term]]
+name = "Community Report"
+aliases = ["Community summary"]
+definition = "LLM-generated summary of a GraphRAG graph community (title, summary, key findings, importance rating). Reports at higher levels can be built from those of their sub-communities."
+see_also = ["GraphRAG", "Leiden"]
+
+[[term]]
+name = "Leiden"
+aliases = ["Leiden algorithm"]
+definition = "Community detection algorithm for graphs, applied recursively by GraphRAG to obtain a hierarchy of communities from the root to the leaves."
+see_also = ["Community Report", "GraphRAG"]
+
+[[term]]
+name = "Global Search"
+aliases = ["GraphRAG global search"]
+definition = "GraphRAG query mode: the community reports of one level are processed in parallel batches (map, with a helpfulness score), then the best-scored partial answers are synthesized (reduce)."
+see_also = ["Map-reduce", "Local Search"]
+
+[[term]]
+name = "Local Search"
+aliases = ["GraphRAG local search"]
+definition = "Query mode of the GraphRAG implementation: vector anchoring on the entities closest to the question, then collection of their relations, claims, text units, and community reports within a token budget."
+see_also = ["Global Search", "Entity-centric Retrieval"]
+
+[[term]]
+name = "Map-reduce"
+aliases = []
+definition = "Two-phase computation scheme: independent, parallel processing of batches (map), then aggregation of the partial results (reduce). Used by GraphRAG global search."
+see_also = ["Global Search"]
+
+[[term]]
+name = "Gleaning"
+aliases = ["Gleanings"]
+definition = "Re-prompting the LLM on the same chunk to ask for the entities it may have missed during extraction, in order to increase recall without enlarging the chunks."
+see_also = ["GraphRAG"]
+
+[[term]]
+name = "Claim"
+aliases = ["Covariate"]
+definition = "Factual statement extracted from text (subject, object, type, status, period, description). Optional in GraphRAG; central in LazyGraphRAG, where claims are extracted from the source chunks at query time."
+see_also = ["GraphRAG", "LazyGraphRAG"]
+
+[[term]]
+name = "RAPTOR"
+aliases = ["Recursive Abstractive Processing for Tree-Organized Retrieval"]
+definition = "Method that builds a tree of summaries by recursively clustering (UMAP + GMM) the chunks and then the summaries, and retrieves over all levels of the tree."
+see_also = ["Collapsed Tree", "Tree Traversal", "Gaussian Mixture Model"]
+
+[[term]]
+name = "Collapsed Tree"
+aliases = ["Flattened tree"]
+definition = "RAPTOR retrieval mode that treats all tree nodes, leaves and summaries, as a single set and selects the most similar ones up to a token budget."
+see_also = ["RAPTOR", "Tree Traversal"]
+
+[[term]]
+name = "Tree Traversal"
+aliases = ["Top-down tree search"]
+definition = "RAPTOR retrieval mode that descends the tree from the root to the leaves, keeping the k most similar nodes at each level."
+see_also = ["RAPTOR", "Collapsed Tree"]
+
+[[term]]
+name = "Gaussian Mixture Model"
+aliases = ["GMM"]
+definition = "Probabilistic model that represents data as a mixture of Gaussian distributions; it enables soft clustering, in which an item belongs to several clusters with given probabilities."
+see_also = ["RAPTOR", "UMAP"]
+
+[[term]]
+name = "UMAP"
+aliases = ["Uniform Manifold Approximation and Projection"]
+definition = "Nonlinear dimensionality reduction method, used by RAPTOR before clustering the embeddings."
+see_also = ["RAPTOR", "Gaussian Mixture Model"]
+
+[[term]]
+name = "Hierarchical RAG"
+aliases = ["Tree-based Retrieval", "Coarse-to-fine retrieval"]
+definition = "Engineering pattern, with no single founding publication, that retrieves successively at the document, section, and chunk levels, filtering each level by the previous one."
+see_also = ["Auto-merging", "RAPTOR"]
+
+[[term]]
+name = "Auto-merging"
+aliases = ["Auto-Merging Retriever"]
+definition = "Replacement of several selected child chunks with their parent section when they represent a sufficient share of it, to provide coherent context to the LLM."
+see_also = ["Hierarchical RAG"]
+
+[[term]]
+name = "Knowledge Graph RAG"
+aliases = ["KG-RAG", "KG RAG"]
+definition = "RAG that queries an explicit knowledge graph (triples or property graph) through generated queries, neighborhood expansion, or LLM-guided exploration, to provide structured facts to the generator."
+see_also = ["Cypher", "SPARQL", "Think-on-Graph", "G-Retriever"]
+
+[[term]]
+name = "Cypher"
+aliases = ["openCypher"]
+definition = "Declarative query language for property graphs, based on path patterns, used notably by Neo4j and Apache AGE."
+see_also = ["Property Graph", "SPARQL"]
+
+[[term]]
+name = "SPARQL"
+aliases = []
+definition = "W3C standard query language for RDF graphs, which expresses subject-predicate-object triple patterns."
+see_also = ["RDF", "Cypher"]
+
+[[term]]
+name = "Property Graph"
+aliases = ["Labeled property graph", "LPG"]
+definition = "Graph model in which nodes and edges carry a type (label) and key-value properties."
+see_also = ["Cypher", "RDF"]
+
+[[term]]
+name = "RDF"
+aliases = ["Resource Description Framework"]
+definition = "W3C data model that represents knowledge as subject-predicate-object triples identified by IRIs."
+see_also = ["SPARQL", "Property Graph"]
+
+[[term]]
+name = "Think-on-Graph"
+aliases = ["ToG"]
+definition = "Method in which the LLM explores a knowledge graph as an agent, using beam search over relations and entities, until it judges the paths sufficient to answer."
+see_also = ["Knowledge Graph RAG", "Beam Search"]
+
+[[term]]
+name = "G-Retriever"
+aliases = []
+definition = "RAG method for textual graphs that selects a subgraph with a Prize-Collecting Steiner Tree, encodes it with a GNN projected into a soft prompt, and provides it to a frozen LLM together with its textual form."
+see_also = ["Prize-Collecting Steiner Tree", "Knowledge Graph RAG"]
+
+[[term]]
+name = "Prize-Collecting Steiner Tree"
+aliases = ["PCST"]
+definition = "Optimization problem that seeks a connected subgraph maximizing the sum of the prizes of the selected nodes and edges minus the edge costs; G-Retriever uses it to build a relevant, compact subgraph."
+see_also = ["G-Retriever"]
+
+[[term]]
+name = "LightRAG"
+aliases = []
+definition = "RAG based on a graph of entities and relations profiled as key-value pairs, with dual-level retrieval (entities and themes) and incremental document insertion by graph union."
+see_also = ["Dual-level Retrieval", "GraphRAG"]
+
+[[term]]
+name = "Dual-level Retrieval"
+aliases = ["Dual-level search"]
+definition = "LightRAG strategy: local keywords extracted from the question are matched against entities and global keywords against relations, then the one-hop neighborhood enriches the context."
+see_also = ["LightRAG"]
+
+[[term]]
+name = "HippoRAG"
+aliases = []
+definition = "RAG framework inspired by hippocampal indexing theory: a schemaless graph built by OpenIE, then personalized PageRank seeded on the question entities for single-step multi-hop retrieval."
+see_also = ["Personalized PageRank", "OpenIE"]
+
+[[term]]
+name = "Personalized PageRank"
+aliases = ["PPR"]
+definition = "PageRank variant whose restart distribution is concentrated on a set of seed nodes; it measures the proximity of each node to these anchor points."
+see_also = ["HippoRAG"]
+
+[[term]]
+name = "OpenIE"
+aliases = ["Open Information Extraction"]
+definition = "Extraction of (subject, relation, object) triples from text, without a predefined relation schema."
+see_also = ["HippoRAG", "Knowledge Graph RAG"]
+
+[[term]]
+name = "Entity Linking"
+aliases = ["Entity resolution"]
+definition = "Mapping a textual mention to a canonical identifier in a reference repository or graph, resolving aliases and homonyms."
+see_also = ["Entity-centric Retrieval", "Named Entity Recognition"]
+
+[[term]]
+name = "Named Entity Recognition"
+aliases = ["NER"]
+definition = "Detection and typing of entity mentions (people, organizations, places, products) in a text."
+see_also = ["Entity Linking"]
+
+[[term]]
+name = "Entity-centric Retrieval"
+aliases = ["Entity-oriented search"]
+definition = "Engineering pattern that organizes retrieval around the entities recognized in the question, using an inverted index from entity to chunks and entity profiles, with a vector fallback."
+see_also = ["Entity Linking", "Local Search"]
+
+[[term]]
+name = "Multi-hop Retrieval"
+aliases = ["Multi-hop search"]
+definition = "Retrieval that chains several facts to answer; over a graph, it follows edges through path queries, bounded expansion, diffusion (PPR), or LLM-guided exploration."
+see_also = ["Think-on-Graph", "HippoRAG"]
+
+[[term]]
+name = "Beam Search"
+aliases = []
+definition = "Heuristic search that keeps only the N best partial candidates at each step, N being the beam width."
+see_also = ["Think-on-Graph"]
+
+[[term]]
+name = "G-Indexing / G-Retrieval / G-Generation"
+aliases = ["G-Indexing", "G-Retrieval", "G-Generation"]
+definition = "Three-stage breakdown of Graph RAG proposed by the survey of Peng et al.: graph-based indexing, graph-guided retrieval, and graph-enhanced generation."
+see_also = ["Knowledge Graph RAG"]
+
+[[term]]
+name = "Relevance Test Budget"
+aliases = ["relevance budget"]
+definition = "In LazyGraphRAG, the maximum number of LLM relevance tests (chunk or community assessments) allowed per query; it is the main knob that trades answer quality against query cost."
+see_also = ["LazyGraphRAG"]

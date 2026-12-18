@@ -1,0 +1,53 @@
+---
+# local_rag role: system install as in docs/architecture/CONTRACTS.md §1.
+# Idempotent and --check compatible. Secrets are never logged (no_log).
+
+- name: Load per-distribution variables
+  ansible.builtin.include_vars: "{{ lookup('ansible.builtin.first_found', local_rag_vars_files) }}"
+  vars:
+    local_rag_vars_files:
+      files:
+        - "{{ ansible_facts['distribution'] | replace(' ', '_') }}-{{ ansible_facts['distribution_major_version'] }}.yml"
+        - "{{ ansible_facts['distribution'] | replace(' ', '_') }}.yml"
+        - "{{ ansible_facts['os_family'] }}.yml"
+      paths:
+        - "{{ role_path }}/vars"
+
+- name: Check the role inputs
+  ansible.builtin.assert:
+    that:
+      - (local_rag_package_wheel | length > 0) or (local_rag_wheelhouse | length > 0)
+      - local_rag_extras | difference(['mcp', 'server', 'code', 'all']) | length == 0
+      - (local_rag_grammars | length == 0) or ('code' in local_rag_extras) or ('all' in local_rag_extras)
+    fail_msg: >-
+      Set local_rag_package_wheel or local_rag_wheelhouse; extras must be among mcp, server, code, all;
+      local_rag_grammars needs the code extra.
+    quiet: true
+
+- name: Check the vault secrets (values hidden)
+  ansible.builtin.assert:
+    that:
+      - item in local_rag_secrets
+      - local_rag_secrets[item] | length >= 32
+    fail_msg: "{{ item }} is missing from local_rag_secrets or shorter than 32 characters"
+    quiet: true
+  loop: "{{ local_rag_secret_names }}"
+  when: local_rag_secrets | length > 0
+  no_log: true
+
+- name: Install operating system packages
+  ansible.builtin.import_tasks: packages.yml
+  when: local_rag_manage_packages | bool
+
+- name: Install the service account, directories and package
+  ansible.builtin.import_tasks: install.yml
+
+- name: Render configuration and secrets
+  ansible.builtin.import_tasks: config.yml
+
+- name: Download tree-sitter grammars (opt-in)
+  ansible.builtin.import_tasks: grammars.yml
+  when: local_rag_grammars | length > 0
+
+- name: Install and enable systemd units
+  ansible.builtin.import_tasks: services.yml

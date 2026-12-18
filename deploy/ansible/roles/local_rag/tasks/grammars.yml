@@ -1,0 +1,21 @@
+---
+# Opt-in (local_rag_grammars): one-time download from GitHub at deployment time,
+# as the service account, into [retrieval] code_grammar_dir. Never at run time.
+- name: List the cached tree-sitter grammars
+  ansible.builtin.command:
+    argv: [runuser, -u, "{{ local_rag_user }}", --, env, "LOCAL_RAG_CONFIG={{ local_rag_conf_dir }}/config.toml",
+           "{{ local_rag_venv }}/bin/local-rag", grammars, list]
+  register: local_rag_grammars_cached
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Download the missing tree-sitter grammars
+  ansible.builtin.command:
+    argv: "{{ [
+      'runuser', '-u', local_rag_user, '--', 'env', 'LOCAL_RAG_CONFIG=' ~ local_rag_conf_dir ~ '/config.toml',
+      local_rag_venv ~ '/bin/local-rag', 'grammars', 'download'] + local_rag_grammars_missing }}"
+  vars:
+    local_rag_grammars_missing: "{{ local_rag_grammars | difference(local_rag_grammars_cached.stdout_lines | default([])) }}"
+  when: local_rag_grammars_missing | length > 0
+  changed_when: true

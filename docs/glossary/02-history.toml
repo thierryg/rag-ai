@@ -1,0 +1,233 @@
+[[term]]
+name = "Retrieval-Augmented Generation"
+aliases = ["RAG"]
+definition = "Approach that conditions a language model's generation on documents retrieved from an external index. The term was introduced by Lewis et al. in 2020."
+see_also = ["DPR"]
+
+[[term]]
+name = "Open-domain QA"
+aliases = ["Open-domain question answering"]
+definition = "Task of answering factual questions using a large, unrestricted corpus such as Wikipedia."
+see_also = ["Retriever-reader"]
+
+[[term]]
+name = "Retriever-reader"
+aliases = []
+definition = "Two-stage architecture popularized by DrQA: a retriever selects documents, and a neural reader extracts the answer from them."
+see_also = ["DrQA", "Open-domain QA"]
+
+[[term]]
+name = "DrQA"
+aliases = []
+definition = "Question-answering system over Wikipedia (2017) that combines a TF-IDF retriever over bigrams with an extractive neural reader."
+see_also = ["Retriever-reader"]
+
+[[term]]
+name = "ORQA"
+aliases = ["Open-Retrieval Question Answering", "Inverse Cloze Task", "ICT"]
+definition = "System (2019) whose dense retriever is pre-trained on the Inverse Cloze Task and then learned jointly with the reader, without passage annotations."
+see_also = ["REALM", "DPR"]
+
+[[term]]
+name = "REALM"
+aliases = ["Retrieval-Augmented Language Model Pre-Training"]
+definition = "Model (2020) that integrates a latent retriever from the pre-training stage of a masked language model onward, with the gradient propagating back to the retriever."
+see_also = ["ORQA"]
+
+[[term]]
+name = "kNN-LM"
+aliases = ["Nearest Neighbor Language Model"]
+definition = "Language model whose output distribution is interpolated with that of a nearest-neighbor search over a database of context / next-token pairs."
+see_also = ["RETRO"]
+
+[[term]]
+name = "DPR"
+aliases = ["Dense Passage Retrieval"]
+definition = "Dense retriever (2020) with two BERT encoders, trained contrastively on question-passage pairs; it became the standard retriever of early RAG systems."
+see_also = ["ORQA", "Retrieval-Augmented Generation"]
+
+[[term]]
+name = "RAG-Sequence and RAG-Token"
+aliases = ["RAG-Sequence", "RAG-Token"]
+definition = "Two variants from the founding RAG paper: the first conditions the whole sequence on the same documents, while the second can marginalize over different documents at each token."
+see_also = ["Retrieval-Augmented Generation"]
+
+[[term]]
+name = "Fusion-in-Decoder"
+aliases = ["FiD"]
+definition = "Architecture (2020) that encodes each passage independently together with the question, then lets the decoder attend over all of them, which makes it possible to use many passages."
+see_also = ["Atlas"]
+
+[[term]]
+name = "RETRO"
+aliases = ["Retrieval-Enhanced Transformer"]
+definition = "DeepMind language model (2021) that integrates, through chunked cross-attention, neighbors retrieved from a database on the order of a trillion tokens."
+see_also = ["kNN-LM"]
+
+[[term]]
+name = "Atlas"
+aliases = []
+definition = "Meta AI RAG model (2022) that combines a dense retriever and a Fusion-in-Decoder reader pre-trained jointly, designed for few-shot learning."
+see_also = ["Fusion-in-Decoder"]
+
+[[term]]
+name = "HyDE"
+aliases = ["Hypothetical Document Embeddings"]
+definition = "Technique (2022) in which an LLM generates a hypothetical document that answers the question, and its embedding is then used for dense retrieval."
+see_also = ["Query2doc"]
+
+[[term]]
+name = "Query2doc"
+aliases = []
+definition = "Query expansion method (2023) using an LLM-generated pseudo-document, applicable to both lexical and dense retrievers."
+see_also = ["HyDE"]
+
+[[term]]
+name = "ReAct"
+aliases = ["Reasoning and Acting"]
+definition = "Paradigm (2022) in which an LLM interleaves reasoning traces and actions, such as searches, in a single loop. It is the template for current agents."
+see_also = ["Agentic RAG"]
+
+[[term]]
+name = "IRCoT"
+aliases = ["Interleaving Retrieval with Chain-of-Thought"]
+definition = "Method (2022) that triggers a search at each chain-of-thought step, using the current thought as the query, for multi-hop questions."
+see_also = ["Self-Ask"]
+
+[[term]]
+name = "Self-Ask"
+aliases = []
+definition = "Prompting method (2022) in which the model explicitly asks and answers sub-questions, optionally through a search engine."
+see_also = ["IRCoT"]
+
+[[term]]
+name = "Toolformer"
+aliases = []
+definition = "Model (2023) that learns in a self-supervised way when and how to call external tools, including a search engine."
+see_also = ["ReAct"]
+
+[[term]]
+name = "FLARE"
+aliases = ["Active RAG", "Forward-Looking Active REtrieval"]
+definition = "Method (2023) that generates a tentative sentence and triggers a search when some tokens have low probability, before regenerating."
+see_also = ["Self-RAG"]
+
+[[term]]
+name = "Self-RAG"
+aliases = ["Reflection tokens"]
+definition = "Method (2023) that trains a model to emit reflection tokens to decide whether to search, judge passage relevance, and critique its own output."
+see_also = ["CRAG", "FLARE"]
+
+[[term]]
+name = "CRAG"
+aliases = ["Corrective RAG"]
+definition = "Method (2024) that assesses retrieval quality with a lightweight evaluator and triggers corrective actions: refinement, web search, or a combination."
+see_also = ["Self-RAG"]
+
+[[term]]
+name = "Adaptive-RAG"
+aliases = []
+definition = "Method (2024) in which a classifier estimates question complexity to choose between no retrieval, single-step retrieval, or iterative retrieval."
+see_also = ["CRAG"]
+
+[[term]]
+name = "Speculative RAG"
+aliases = []
+definition = "Method (2024) in which a small model writes several drafts in parallel over subsets of documents, then a large model verifies them and selects the best."
+see_also = []
+
+[[term]]
+name = "RAFT"
+aliases = ["Retrieval-Augmented Fine-Tuning"]
+definition = "Fine-tuning (2024) on examples that mix useful and distractor documents, with answers that cite the passages, to adapt an LLM to RAG in a given domain."
+see_also = []
+
+[[term]]
+name = "RAG-Fusion"
+aliases = []
+definition = "Engineering pattern (2023) that generates several query reformulations, runs one search per reformulation, and fuses the lists with Reciprocal Rank Fusion."
+see_also = ["HyDE", "Reciprocal Rank Fusion"]
+
+[[term]]
+name = "Naive RAG"
+aliases = []
+definition = "First paradigm of the Gao et al. taxonomy: indexing, top-k retrieval, and generation, with no optimization."
+see_also = ["Advanced RAG", "Modular RAG"]
+
+[[term]]
+name = "Advanced RAG"
+aliases = []
+definition = "Second paradigm of Gao et al.: adds pre-retrieval steps (rewriting, routing) and post-retrieval steps (reranking, compression)."
+see_also = ["Naive RAG", "Modular RAG"]
+
+[[term]]
+name = "Modular RAG"
+aliases = []
+definition = "Third paradigm of Gao et al.: the system is composed of interchangeable modules and reconfigurable flows (linear, conditional, branching, looping)."
+see_also = ["Advanced RAG"]
+
+[[term]]
+name = "RAPTOR"
+aliases = ["Recursive Abstractive Processing for Tree-Organized Retrieval"]
+definition = "Method (2024) that recursively clusters and summarizes chunks to build a tree of summaries that can be queried at several levels of abstraction."
+see_also = ["GraphRAG"]
+
+[[term]]
+name = "GraphRAG"
+aliases = ["Graph RAG"]
+definition = "Microsoft approach (2024) that uses an LLM to extract an entity graph, partitions it into summarized communities, and answers global questions through map-reduce aggregation."
+see_also = ["LazyGraphRAG", "LightRAG", "HippoRAG"]
+
+[[term]]
+name = "LazyGraphRAG"
+aliases = []
+definition = "GraphRAG variant (2024) that defers most of the LLM work to query time to reduce indexing cost."
+see_also = ["GraphRAG"]
+
+[[term]]
+name = "LightRAG"
+aliases = []
+definition = "Lightweight graph-based RAG method (2024) with dual-level retrieval (entities and themes) and incremental updates."
+see_also = ["GraphRAG"]
+
+[[term]]
+name = "HippoRAG"
+aliases = []
+definition = "Method (2024) inspired by hippocampal indexing that traverses a knowledge graph with Personalized PageRank to connect facts in a single step."
+see_also = ["GraphRAG"]
+
+[[term]]
+name = "ColPali"
+aliases = []
+definition = "Retriever (2024) that encodes page images with a vision-language model and compares them through late interaction, with no prior OCR."
+see_also = ["VideoRAG", "Late Interaction"]
+
+[[term]]
+name = "VideoRAG"
+aliases = []
+definition = "Method (2025) that extends retrieval and augmented generation to video corpora."
+see_also = ["ColPali"]
+
+[[term]]
+name = "Contextual Retrieval"
+aliases = []
+definition = "Pattern published by Anthropic (2024) that prepends to each chunk a short LLM-generated context before dense encoding and BM25 indexing."
+see_also = []
+
+[[term]]
+name = "Cache-Augmented Generation"
+aliases = ["CAG"]
+definition = "Alternative to RAG (2024) that preloads a bounded corpus into the context and reuses the KV cache, eliminating the retrieval step."
+see_also = []
+
+[[term]]
+name = "Agentic RAG"
+aliases = []
+definition = "Architecture in which search is a tool that the LLM calls itself, in a loop of planning, reformulation, evaluation, and retry."
+see_also = ["ReAct", "Model Context Protocol"]
+
+[[term]]
+name = "Model Context Protocol"
+aliases = ["MCP"]
+definition = "Open protocol introduced by Anthropic (2024), based on JSON-RPC, that standardizes how tools, resources, and prompts are exposed to LLM host applications."
+see_also = ["Agentic RAG"]

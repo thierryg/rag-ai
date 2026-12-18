@@ -1,0 +1,172 @@
+[[term]]
+name = "Retrieval-Augmented Generation"
+aliases = ["RAG"]
+definition = "Approach that conditions a language model's generation on passages retrieved from an external knowledge base. The term comes from Lewis et al. (2020)."
+see_also = ["Naive RAG", "Advanced RAG", "Modular RAG"]
+
+[[term]]
+name = "Naive RAG"
+aliases = ["Retrieve-Read"]
+definition = "Minimal RAG paradigm according to Gao et al.: indexing, top-k retrieval, and generation in a linear sequence, with no optimization step."
+see_also = ["Advanced RAG", "Retrieve-then-read"]
+
+[[term]]
+name = "Advanced RAG"
+definition = "Paradigm that keeps the linear Naive RAG pipeline but adds indexing, pre-retrieval (query), and post-retrieval (reranking, compression) optimizations."
+see_also = ["Pre-retrieval", "Post-retrieval", "Naive RAG"]
+
+[[term]]
+name = "Modular RAG"
+definition = "Paradigm formalized by Gao et al. (2024) in which a RAG system is a reconfigurable graph of modules, sub-modules, and operators, orchestrated by routing, scheduling, and fusion."
+see_also = ["RAG operator", "Routing", "Scheduling", "Fusion"]
+
+[[term]]
+name = "Retrieve-then-read"
+aliases = ["retrieve-read"]
+definition = "Two-stage scheme in which a retriever selects passages that a reader or generator then uses to answer."
+see_also = ["Naive RAG"]
+
+[[term]]
+name = "Pre-retrieval"
+aliases = ["pre-retrieval optimization"]
+definition = "Set of transformations applied to the query or the index before retrieval: rewriting, expansion, decomposition, and routing."
+see_also = ["Post-retrieval", "Advanced RAG"]
+
+[[term]]
+name = "Post-retrieval"
+aliases = ["post-retrieval optimization"]
+definition = "Set of processing steps applied to retrieved passages before generation: reranking, deduplication, compression, and reordering."
+see_also = ["Reranking", "Context compression"]
+
+[[term]]
+name = "Reranking"
+aliases = ["re-ranking"]
+definition = "Step that rescores a small number of candidates with a model that is more accurate and more expensive than the initial retriever, typically a cross-encoder."
+see_also = ["Cross-encoder", "Post-retrieval"]
+
+[[term]]
+name = "Cross-encoder"
+definition = "Transformer model that jointly encodes the question and a passage to produce a relevance score. More accurate than a bi-encoder, it cannot precompute document vectors."
+see_also = ["Reranking", "Bi-encoder"]
+
+[[term]]
+name = "Bi-encoder"
+aliases = ["dual encoder"]
+definition = "Architecture that encodes questions and documents separately into vectors compared by similarity, which allows the corpus to be indexed ahead of time."
+see_also = ["Cross-encoder", "Embedding"]
+
+[[term]]
+name = "Embedding"
+aliases = ["dense vector"]
+definition = "Dense vector representation of a text produced by a model, such that semantically similar texts have nearby vectors."
+see_also = ["Bi-encoder", "Cosine similarity"]
+
+[[term]]
+name = "Cosine similarity"
+definition = "Proximity measure between two vectors: sim(q, v) = (q · v) / (‖q‖ ‖v‖). Equal to the dot product for normalized vectors."
+see_also = ["Embedding"]
+
+[[term]]
+name = "Chunk"
+aliases = ["passage", "fragment"]
+definition = "Document segment produced by chunking before indexing; the elementary unit of retrieval in a RAG system."
+see_also = ["Chunking"]
+
+[[term]]
+name = "Chunking"
+definition = "Splitting documents into chunks, either at a fixed size with overlap or along their structure (headings, code AST)."
+see_also = ["Chunk"]
+
+[[term]]
+name = "Context compression"
+definition = "Reduction of retrieved passages before generation, through extractive selection, abstractive summarization (RECOMP), or removal of low-information tokens (LongLLMLingua)."
+see_also = ["RECOMP", "LongLLMLingua"]
+
+[[term]]
+name = "RECOMP"
+definition = "Method by Xu et al. (2023) that compresses retrieved documents with an extractive or abstractive compressor, with optional selective augmentation."
+see_also = ["Context compression"]
+
+[[term]]
+name = "LongLLMLingua"
+definition = "Question-aware, token-level prompt compression method by Jiang et al. (2023), designed for long contexts."
+see_also = ["Context compression"]
+
+[[term]]
+name = "Lost in the middle"
+definition = "Phenomenon identified by Liu et al. (2023): LLMs make less effective use of information placed in the middle of a long context than at its beginning or end."
+see_also = ["Context reordering"]
+
+[[term]]
+name = "Context reordering"
+definition = "Engineering pattern that places the most relevant passages at the ends of the prompt to mitigate the lost-in-the-middle effect."
+see_also = ["Lost in the middle"]
+
+[[term]]
+name = "RAG operator"
+aliases = ["operator"]
+definition = "In Modular RAG, an elementary, interchangeable functional unit (rewriting, retrieval, reranking, compression) composed into modules and flows."
+see_also = ["Modular RAG"]
+
+[[term]]
+name = "Routing"
+definition = "Mechanism that chooses the execution path, source, or strategy suited to a query; the foundation of the conditional flow."
+see_also = ["Query Routing", "Conditional flow", "Modular RAG"]
+
+[[term]]
+name = "Scheduling"
+definition = "Mechanism that decides when to trigger retrieval and when to stop a loop, using a confidence threshold, reflection tokens, an LLM judge, or an iteration budget."
+see_also = ["Loop flow"]
+
+[[term]]
+name = "Fusion"
+aliases = ["result fusion"]
+definition = "Combination of the outputs of several branches at the level of rankings (for example RRF), answers, or probabilities."
+see_also = ["Reciprocal Rank Fusion", "Branching flow"]
+
+[[term]]
+name = "Linear flow"
+aliases = ["linear pattern"]
+definition = "Modular RAG pattern in which modules run in a fixed order; it corresponds to Advanced RAG."
+see_also = ["Modular RAG"]
+
+[[term]]
+name = "Conditional flow"
+aliases = ["conditional pattern"]
+definition = "Modular RAG pattern in which a router selects one pipeline among several according to the query."
+see_also = ["Routing"]
+
+[[term]]
+name = "Branching flow"
+aliases = ["branching pattern"]
+definition = "Modular RAG pattern in which several pipelines run in parallel before their outputs are fused."
+see_also = ["Fusion"]
+
+[[term]]
+name = "Loop flow"
+aliases = ["loop pattern", "iterative RAG", "recursive RAG", "adaptive RAG"]
+definition = "Modular RAG pattern in which retrieval and generation repeat, iteratively, recursively, or adaptively, until a stop condition is met."
+see_also = ["Scheduling"]
+
+[[term]]
+name = "Hallucination"
+definition = "A claim produced by the model that is supported neither by the provided context nor by the facts."
+see_also = ["Naive RAG"]
+
+[[term]]
+name = "Retrieval precision"
+aliases = ["precision@k"]
+definition = "Proportion of relevant passages among the k returned passages; low precision injects noise into the prompt."
+see_also = ["Retrieval recall", "Precision@k"]
+
+[[term]]
+name = "Retrieval recall"
+aliases = ["recall@k"]
+definition = "Proportion of the corpus's relevant passages that actually appear among the k returned passages."
+see_also = ["Retrieval precision", "Recall@k"]
+
+[[term]]
+name = "ANN index"
+aliases = ["approximate nearest neighbor index"]
+definition = "Index structure that quickly finds vectors close to a query at the cost of an approximation, for example HNSW or IVF."
+see_also = ["Embedding", "Approximate Nearest Neighbor"]

@@ -1,0 +1,15 @@
+---
+# local-rag deployment. Usage:
+#   ansible-playbook -i inventory/hosts.yml site.yml --ask-vault-pass
+#   ansible-playbook -i inventory/hosts.yml site.yml --check --diff
+- name: Deploy local-rag
+  hosts: local_rag
+  become: true
+  roles:
+    - role: local_rag
+
+- name: Deploy local-rag monitoring (optional)
+  hosts: local_rag_monitoring
+  become: true
+  roles:
+    - role: local_rag_monitoring

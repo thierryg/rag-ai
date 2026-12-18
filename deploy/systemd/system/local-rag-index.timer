@@ -1,0 +1,14 @@
+# Daily reindexing. The LocalRagIndexStale alert (deploy/monitoring) fires after 26 h
+# without success: one daily period plus margin for RandomizedDelaySec and run time.
+[Unit]
+Description=local-rag daily reindexing of the collections
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=30m
+Persistent=true
+AccuracySec=1m
+Unit=local-rag-index.service
+
+[Install]
+WantedBy=timers.target

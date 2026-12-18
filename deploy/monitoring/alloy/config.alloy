@@ -1,0 +1,65 @@
+// Grafana Alloy: ships local-rag journald logs to a local Loki.
+// Promtail reached end of life on March 2, 2026; Alloy replaces it
+// (https://grafana.com/docs/loki/latest/send-data/promtail/).
+// Component reference: https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.journal/
+//
+// Install as /etc/alloy/config.alloy. The alloy account must be able to read the journal
+// (systemd-journal or adm group, depending on the distribution).
+
+// journald fields -> Loki labels. Fields starting with "_" get one more "_".
+loki.relabel "journal" {
+	forward_to = []
+
+	rule {
+		source_labels = ["__journal__systemd_unit"]
+		target_label  = "unit"
+	}
+
+	rule {
+		source_labels = ["__journal_syslog_identifier"]
+		target_label  = "identifier"
+	}
+
+	rule {
+		source_labels = ["__journal_priority_keyword"]
+		target_label  = "level"
+	}
+
+	rule {
+		source_labels = ["__journal__hostname"]
+		target_label  = "host"
+	}
+}
+
+// One source per identifier (CONTRACTS.md §1): the matches of a single source are
+// ANDed together, hence three components.
+loki.source.journal "local_rag_api" {
+	matches       = "SYSLOG_IDENTIFIER=local-rag-api"
+	max_age       = "12h"
+	relabel_rules = loki.relabel.journal.rules
+	labels        = {job = "local-rag"}
+	forward_to    = [loki.write.local.receiver]
+}
+
+loki.source.journal "local_rag_mcp" {
+	matches       = "SYSLOG_IDENTIFIER=local-rag-mcp"
+	max_age       = "12h"
+	relabel_rules = loki.relabel.journal.rules
+	labels        = {job = "local-rag"}
+	forward_to    = [loki.write.local.receiver]
+}
+
+loki.source.journal "local_rag_index" {
+	matches       = "SYSLOG_IDENTIFIER=local-rag-index"
+	max_age       = "12h"
+	relabel_rules = loki.relabel.journal.rules
+	labels        = {job = "local-rag"}
+	forward_to    = [loki.write.local.receiver]
+}
+
+// Local Loki, no cloud dependency.
+loki.write "local" {
+	endpoint {
+		url = "http://127.0.0.1:3100/loki/api/v1/push"
+	}
+}

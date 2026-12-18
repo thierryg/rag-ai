@@ -1,0 +1,16 @@
+name: Local RAG
+version: 0.0.1
+schema: v1
+models:
+  - name: Local LLM
+    provider: openai
+    model: qwen3-coder
+    apiBase: http://127.0.0.1:11434/v1
+    apiKey: local
+    roles: [chat, edit, apply]
+    capabilities: [tool_use]
+mcpServers:
+  - name: local-rag
+    type: stdio
+    command: "/opt/local-rag/.venv/bin/python"
+    args: ["-m", "local_rag.mcp_server", "--db", "/var/lib/local-rag/index.db"]

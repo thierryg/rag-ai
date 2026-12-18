@@ -1,0 +1,140 @@
+[[term]]
+name = "RAG-as-a-model"
+aliases = ["RAG as a model"]
+definition = "Exposure of a whole RAG pipeline behind an OpenAI-compatible Chat Completions endpoint, so that any OpenAI client sees it as a model. In local-rag, the model ids are local-rag and local-rag:<collection>."
+see_also = ["OpenAI-compatible API", "Chat completion chunk"]
+
+[[term]]
+name = "OpenAI-compatible API"
+aliases = ["OpenAI-compatible endpoint"]
+definition = "HTTP interface that reproduces the request and response formats of the OpenAI API (/v1/models, /v1/chat/completions), so that existing clients and SDKs work without changes."
+see_also = ["RAG-as-a-model"]
+
+[[term]]
+name = "Chat completion chunk"
+aliases = ["chat.completion.chunk"]
+definition = "Object sent for each fragment of a streamed OpenAI-style answer: id, object, created, model and choices with a delta. The stream ends with a chunk whose finish_reason is stop, then the data: [DONE] line."
+see_also = ["Server-Sent Events", "RAG-as-a-model"]
+
+[[term]]
+name = "Server-Sent Events"
+aliases = ["SSE", "text/event-stream"]
+definition = "One-way HTTP streaming format in which the server sends text events made of event: and data: lines separated by a blank line. Used for streamed answers."
+see_also = ["Chat completion chunk"]
+
+[[term]]
+name = "ReadableStream"
+aliases = ["Streams API"]
+definition = "Browser API that reads an HTTP response body incrementally through fetch. The webchat uses it to parse SSE events because EventSource cannot send a POST body or an Authorization header."
+see_also = ["Server-Sent Events"]
+
+[[term]]
+name = "Bearer token"
+aliases = ["Bearer authentication"]
+definition = "Credential sent in the Authorization: Bearer <token> header. local-rag compares it in constant time and maps it to a principal."
+see_also = ["Principal", "Constant-time comparison"]
+
+[[term]]
+name = "Constant-time comparison"
+aliases = ["hmac.compare_digest"]
+definition = "Comparison whose duration does not depend on the position of the first differing byte, which prevents guessing a secret by measuring response times."
+see_also = ["Bearer token"]
+
+[[term]]
+name = "Principal"
+definition = "Identity attached to a request (name, groups, admin flag), from which the RagService facade derives the visible collections. In v0.2, the API token, the admin token and anonymous loopback access each map to one principal."
+see_also = ["Access control list", "Bearer token"]
+
+[[term]]
+name = "Access control list"
+aliases = ["ACL"]
+definition = "Rule that grants access to a collection when its configured groups intersect the groups of the principal. Every route, including source reading, applies it through the facade."
+see_also = ["Principal"]
+
+[[term]]
+name = "DNS rebinding"
+definition = "Attack in which a domain controlled by the attacker first resolves to its own server, then to 127.0.0.1, so that a web page can reach a local service. It is blocked by validating the Host and Origin headers."
+see_also = ["Origin header", "Host header validation"]
+
+[[term]]
+name = "Host header validation"
+definition = "Rejection of any request whose Host header is not a loopback name, the bind address or a configured public host. local-rag answers HTTP 421 in that case."
+see_also = ["DNS rebinding"]
+
+[[term]]
+name = "Origin header"
+aliases = ["Origin"]
+definition = "Header set by browsers on cross-origin and state-changing requests. local-rag accepts it only when it names the server itself or an entry of api.allowed_origins."
+see_also = ["DNS rebinding", "Content Security Policy"]
+
+[[term]]
+name = "Content Security Policy"
+aliases = ["CSP"]
+definition = "Response header that restricts where a page may load scripts, styles and other resources from. The strict policy default-src 'self' without unsafe-inline forbids inline scripts and styles."
+see_also = ["frame-ancestors"]
+
+[[term]]
+name = "frame-ancestors"
+definition = "CSP directive that controls which pages may embed the current page in a frame. The value 'none' prevents clickjacking."
+see_also = ["Content Security Policy"]
+
+[[term]]
+name = "Token bucket"
+aliases = ["rate limiting"]
+definition = "Rate limiting algorithm in which each client holds a bucket refilled at a constant rate; a request consumes one token and is refused with HTTP 429 when the bucket is empty."
+see_also = ["Request size limit"]
+
+[[term]]
+name = "Request size limit"
+aliases = ["max_body_bytes"]
+definition = "Upper bound on the size of a request body, checked on the declared Content-Length and while reading a chunked body. Larger requests receive HTTP 413."
+see_also = ["Token bucket"]
+
+[[term]]
+name = "Atomic write"
+aliases = ["atomic replace"]
+definition = "Write to a temporary file in the same directory, fsync, then rename over the target with os.replace, so that readers see either the old or the new file, never a partial one."
+see_also = ["Timestamped backup"]
+
+[[term]]
+name = "Timestamped backup"
+definition = "Copy of the configuration file named with a UTC timestamp (config.toml.YYYYMMDDTHHMMSSZ.bak), taken before each write from the admin UI."
+see_also = ["Atomic write"]
+
+[[term]]
+name = "Plaintext secret"
+definition = "Secret value written directly in a configuration file. local-rag refuses it: the file only holds *_env keys that name the environment variable carrying the secret."
+see_also = ["Atomic write"]
+
+[[term]]
+name = "Prometheus text exposition format"
+aliases = ["exposition format 0.0.4", "/metrics"]
+definition = "Line-based text format of Prometheus metrics: # HELP and # TYPE lines, then one sample per line with optional labels. local-rag generates it with the standard library only."
+see_also = ["Histogram", "Label cardinality"]
+
+[[term]]
+name = "Histogram"
+definition = "Prometheus metric type that counts observations into cumulative buckets (le label) and also exposes their sum and count, used here for durations."
+see_also = ["Prometheus text exposition format"]
+
+[[term]]
+name = "Label cardinality"
+definition = "Number of distinct label value combinations of a metric. Using route templates instead of raw paths keeps it bounded."
+see_also = ["Prometheus text exposition format"]
+
+[[term]]
+name = "Liveness and readiness probes"
+aliases = ["healthz", "readyz"]
+definition = "Health endpoints: /healthz tells that the process answers, /readyz tells that its dependencies (index, LLM server) are usable and returns 503 otherwise."
+see_also = ["Prometheus text exposition format"]
+
+[[term]]
+name = "ASGI middleware"
+aliases = ["ASGI"]
+definition = "Component wrapped around an ASGI application that sees each request and response message. A pure ASGI middleware does not buffer streamed responses."
+see_also = ["Server-Sent Events"]
+
+[[term]]
+name = "Reverse proxy"
+definition = "Front server such as Caddy or nginx that terminates TLS and forwards requests to local-rag. It adds X-Forwarded-For, which local-rag treats as a non-loopback request."
+see_also = ["Origin header"]

@@ -1,0 +1,10 @@
+# Block to merge into ~/.config/goose/config.yaml (extensions section)
+extensions:
+  local-rag:
+    name: local-rag
+    type: stdio
+    cmd: "/opt/local-rag/.venv/bin/python"
+    args: ["-m", "local_rag.mcp_server", "--db", "/var/lib/local-rag/index.db"]
+    envs: {}
+    enabled: true
+    timeout: 300

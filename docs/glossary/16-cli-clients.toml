@@ -1,0 +1,63 @@
+[[term]]
+name = "OpenAI-compatible API"
+aliases = ["Chat Completions"]
+definition = "The /v1/chat/completions HTTP JSON protocol popularized by OpenAI and adopted by llama.cpp, Ollama, vLLM, SGLang, and LocalAI; it lets you switch inference engines by changing only the base URL."
+see_also = ["Responses API", "Anthropic Messages API"]
+
+[[term]]
+name = "Responses API"
+aliases = ["/v1/responses", "wire_api"]
+definition = "OpenAI protocol that succeeds Chat Completions and is the only one accepted by Codex CLI (wire_api = \"responses\"); exposed by llama-server, Ollama, and vLLM."
+
+[[term]]
+name = "Anthropic Messages API"
+aliases = ["/v1/messages"]
+definition = "Anthropic's HTTP protocol, the only one Claude Code speaks; llama-server, Ollama, and vLLM expose a compatible implementation, which makes it possible to use Claude Code with a local model (a usage Anthropic does not support)."
+
+[[term]]
+name = "ANTHROPIC_BASE_URL"
+definition = "Claude Code environment variable that redirects model calls to another HTTP root (without the /v1 suffix); a value set in a settings file takes precedence over the shell environment."
+
+[[term]]
+name = "Integration channel"
+definition = "The way a client uses a RAG: LLM protocol only (model replacement), MCP tools (Agentic RAG), or a RAG-as-a-model endpoint (retrieval run on the server side)."
+
+[[term]]
+name = "RAG-as-a-model"
+definition = "OpenAI-compatible endpoint that runs retrieval on the server side before calling the LLM; transparent to any client that accepts a custom provider, but the model has no control over retrieval."
+
+[[term]]
+name = "Sovereignty level"
+aliases = ["Data sovereignty level", "sovereignty levels A, B, C"]
+definition = "Classification of an integration by the data that leaves the machine: A (local LLM and MCP), B (local tools but a remote model, so excerpts are sent to the provider), C (a public MCP server or tunnel is required)."
+
+[[term]]
+name = "Secure MCP Tunnel"
+aliases = ["tunnel-client"]
+definition = "OpenAI mechanism that lets ChatGPT reach a private MCP server through an outbound connection to api.openai.com; MCP traffic passes through OpenAI."
+
+[[term]]
+name = "MCP scope"
+aliases = [".mcp.json"]
+definition = "Level at which a client registers an MCP server: local, project (a version-controlled file such as .mcp.json, approved by each user), or user."
+
+[[term]]
+name = "httpUrl"
+definition = "Gemini CLI and Qwen Code key that designates a Streamable HTTP MCP server; there, the url key designates the legacy SSE transport, a frequent source of errors."
+
+[[term]]
+name = "Context truncation"
+aliases = ["num_ctx", "OLLAMA_CONTEXT_LENGTH"]
+definition = "Silent cutting of the prompt by the inference server when it exceeds the configured window; detected when prompt_tokens exactly equals the window size (for example 2048)."
+
+[[term]]
+name = "Telemetry"
+definition = "Usage data sent by a client to its vendor; disable it explicitly (DISABLE_TELEMETRY, analytics.enabled = false, usageStatisticsEnabled, telemetryOptOut…) in a sovereign deployment."
+
+[[term]]
+name = "llama-server"
+definition = "llama.cpp HTTP server that exposes the OpenAI (Chat Completions, Responses) and Anthropic (Messages) protocols for GGUF models, on CPU or GPU."
+
+[[term]]
+name = "Ollama"
+definition = "Local model manager and server (port 11434) that exposes OpenAI- and Anthropic-compatible APIs; provides ollama launch commands to configure Claude Code, Codex, or OpenCode."

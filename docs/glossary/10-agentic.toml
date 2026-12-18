@@ -1,0 +1,221 @@
+[[term]]
+name = "Agentic RAG"
+definition = "Architecture in which one or more LLM agents drive retrieval dynamically: retrieval becomes a tool that the model calls, evaluates, and reissues."
+see_also = ["ReAct", "Tool Calling"]
+
+[[term]]
+name = "ReAct"
+aliases = ["Reasoning and Acting"]
+definition = "Agent pattern that interleaves reasoning traces (Thought), actions (Action), and their observations (Observation) until a final answer."
+see_also = ["Agentic RAG"]
+
+[[term]]
+name = "Toolformer"
+definition = "Approach in which a language model learns, in a self-supervised way, to insert API calls into its text, keeping only the calls that help prediction."
+see_also = ["Tool Calling", "Tool-Augmented RAG"]
+
+[[term]]
+name = "Tool Calling"
+aliases = ["function calling", "tool use"]
+definition = "Ability of a model to emit a structured call (tool name and JSON arguments that conform to a schema) that the application executes before returning the result to the model."
+see_also = ["Model Context Protocol"]
+
+[[term]]
+name = "Multi-Agent RAG"
+definition = "Engineering pattern, with no single founding publication, that splits retrieval and writing among several specialized agents (planner, researcher, critic, writer)."
+see_also = ["Agentic RAG"]
+
+[[term]]
+name = "Multi-hop RAG"
+aliases = ["multihop RAG"]
+definition = "RAG that chains several retrievals, using the intermediate answer of one to formulate the next, in order to answer compound questions."
+see_also = ["IRCoT", "Self-Ask"]
+
+[[term]]
+name = "Iterative RAG"
+definition = "Family of methods that alternate retrieval and generation over several rounds, with the current generation guiding the next retrieval."
+see_also = ["ITER-RETGEN", "Multi-hop RAG"]
+
+[[term]]
+name = "IRCoT"
+aliases = ["Interleaving Retrieval with Chain-of-Thought"]
+definition = "Multi-hop method in which each sentence of the reasoning chain serves as the query for a new retrieval, whose results enrich the context."
+see_also = ["Multi-hop RAG"]
+
+[[term]]
+name = "ITER-RETGEN"
+definition = "Iterative method that alternates, a fixed number of times, retrieval-augmented generation and retrieval augmented by the previous generation."
+see_also = ["Iterative RAG"]
+
+[[term]]
+name = "Self-Ask"
+definition = "Prompting technique in which the model explicitly asks and answers subquestions, optionally through a search engine, before the final answer."
+see_also = ["Compositionality Gap", "Multi-hop RAG"]
+
+[[term]]
+name = "Compositionality Gap"
+definition = "Observed gap between a model's ability to answer subquestions and its ability to correctly answer the question composed of them."
+see_also = ["Self-Ask"]
+
+[[term]]
+name = "Branched RAG"
+definition = "Popularized name, with no founding publication, for running several retrieval branches in parallel and then fusing their results."
+see_also = ["Reciprocal Rank Fusion"]
+
+[[term]]
+name = "Conversational RAG"
+aliases = ["ORConvQA"]
+definition = "RAG adapted to multi-turn dialogue, which interprets the current question in light of the history before retrieval."
+see_also = ["Query Condensation"]
+
+[[term]]
+name = "Query Condensation"
+aliases = ["question condensation", "history-aware query rewriting"]
+definition = "Rewriting, by an LLM, of an elliptical question into a standalone question based on the last turns of the dialogue."
+see_also = ["Conversational RAG"]
+
+[[term]]
+name = "Tool-Augmented RAG"
+definition = "Pattern that combines document retrieval with other tools (file reading, SQL, git, calculation) under the control of a tool policy."
+see_also = ["Tool Calling", "Least Privilege"]
+
+[[term]]
+name = "Planning-based RAG"
+aliases = ["plan-then-execute", "plan-and-execute"]
+definition = "Pattern that first produces an explicit plan of retrieval steps with their dependencies, then executes it and synthesizes the results."
+see_also = ["Least-to-Most Prompting"]
+
+[[term]]
+name = "Least-to-Most Prompting"
+definition = "Decomposition technique that first solves simpler subproblems and then builds on their answers to solve the full problem."
+see_also = ["Planning-based RAG"]
+
+[[term]]
+name = "Model Context Protocol"
+aliases = ["MCP"]
+definition = "Open protocol, based on JSON-RPC 2.0, that standardizes how an LLM host discovers and uses the tools, resources, and prompts exposed by servers."
+see_also = ["MCP Host", "Streamable HTTP", "stdio"]
+
+[[term]]
+name = "MCP Host"
+aliases = ["host"]
+definition = "Application the user works with (CLI, IDE, webchat) that contains or accesses the LLM, manages consent, and aggregates MCP clients."
+see_also = ["MCP Client", "MCP Server"]
+
+[[term]]
+name = "MCP Client"
+definition = "Component of the host that maintains a one-to-one connection with an MCP server."
+see_also = ["MCP Host", "MCP Server"]
+
+[[term]]
+name = "MCP Server"
+definition = "Program that exposes capabilities (tools, resources, prompts) to MCP clients."
+see_also = ["MCP Client"]
+
+[[term]]
+name = "JSON-RPC 2.0"
+aliases = ["JSON-RPC"]
+definition = "JSON-encoded remote procedure call protocol, with identified requests, responses (result or error), and notifications without an identifier. It is the message layer of MCP and LSP."
+see_also = ["Model Context Protocol"]
+
+[[term]]
+name = "MCP Tool"
+aliases = ["tool"]
+definition = "Model-controlled MCP primitive: a function described by a name, a description, and a JSON Schema input schema, called through tools/call."
+see_also = ["Tool Annotations"]
+
+[[term]]
+name = "MCP Resource"
+aliases = ["resource"]
+definition = "Application-controlled MCP primitive: data identified by a URI and read through resources/read."
+see_also = ["MCP Tool"]
+
+[[term]]
+name = "MCP Prompt"
+definition = "User-controlled MCP primitive: a parameterized template exposed by the server, often presented as a command in the client."
+see_also = ["MCP Tool"]
+
+[[term]]
+name = "Sampling"
+aliases = ["sampling/createMessage"]
+definition = "Client-side MCP capability that lets a server request a completion from the host's LLM, under the user's control."
+see_also = ["Elicitation"]
+
+[[term]]
+name = "Elicitation"
+definition = "Client-side MCP capability that lets a server request structured information from the user through the host."
+see_also = ["Sampling"]
+
+[[term]]
+name = "Capability Negotiation"
+aliases = ["server/discover", "initialize"]
+definition = "Exchange through which the MCP client and server declare the features they support. In revision 2026-07-28 it goes through server/discover; earlier revisions use the initialize handshake."
+see_also = ["Model Context Protocol"]
+
+[[term]]
+name = "stdio"
+aliases = ["stdio transport"]
+definition = "MCP transport in which the host launches the server as a subprocess and exchanges newline-delimited JSON-RPC messages over stdin and stdout. Nothing else may be written to stdout."
+see_also = ["Streamable HTTP"]
+
+[[term]]
+name = "Streamable HTTP"
+definition = "MCP transport with a single HTTP endpoint: each client message is a POST, and the response is either JSON or a request-scoped SSE stream. In revision 2026-07-28, it is sessionless and requires the MCP-Protocol-Version, Mcp-Method, and Mcp-Name headers."
+see_also = ["stdio", "HTTP+SSE"]
+
+[[term]]
+name = "HTTP+SSE"
+aliases = ["legacy SSE transport"]
+definition = "MCP transport of revision 2024-11-05 with two endpoints (SSE stream and POST). It is deprecated in favor of Streamable HTTP."
+see_also = ["Streamable HTTP"]
+
+[[term]]
+name = "Server-Sent Events"
+aliases = ["SSE", "text/event-stream"]
+definition = "HTTP format for a one-way stream of events from server to client, used by Streamable HTTP to deliver a request's progress and response."
+see_also = ["Streamable HTTP"]
+
+[[term]]
+name = "Tool Annotations"
+aliases = ["readOnlyHint"]
+definition = "Optional hints attached to an MCP tool (read-only, destructive). They are untrusted hints if the server is not trusted."
+see_also = ["MCP Tool", "Least Privilege"]
+
+[[term]]
+name = "Tool Poisoning"
+aliases = ["rug pull"]
+definition = "Attack in which malicious instructions are hidden in a tool's description or schema, which the LLM reads as trusted context. The rug pull variant changes the descriptions after they are approved."
+see_also = ["Indirect Prompt Injection"]
+
+[[term]]
+name = "Indirect Prompt Injection"
+aliases = ["tool-result injection"]
+definition = "Attack in which retrieved content (indexed document, tool result) contains instructions that the agent may execute. It is the risk specific to agentic RAG."
+see_also = ["Tool Poisoning", "Human-in-the-loop"]
+
+[[term]]
+name = "DNS Rebinding"
+definition = "Attack in which a malicious web page reaches a local HTTP service by manipulating DNS resolution. MCP HTTP servers must validate the Origin header and listen on 127.0.0.1 locally."
+see_also = ["Streamable HTTP"]
+
+[[term]]
+name = "OAuth 2.1"
+definition = "Access-token authorization framework on which MCP bases authorization for HTTP transports. The MCP server acts as the resource server."
+see_also = ["Streamable HTTP"]
+
+[[term]]
+name = "Least Privilege"
+definition = "Principle of granting a component only the permissions it strictly needs, for example a read-only RAG server running as a dedicated user."
+see_also = ["Human-in-the-loop", "Tool Annotations"]
+
+[[term]]
+name = "Human-in-the-loop"
+aliases = ["human approval", "HITL"]
+definition = "Explicit human approval before a sensitive action runs, such as a tool with side effects called by an agent."
+see_also = ["Least Privilege"]
+
+[[term]]
+name = "Language Server Protocol"
+aliases = ["LSP"]
+definition = "JSON-RPC protocol between editors and language servers, which inspired the architecture of MCP (a server reusable by several clients, capability negotiation)."
+see_also = ["Model Context Protocol"]

@@ -1,0 +1,176 @@
+[[term]]
+name = "RAG in the strict sense"
+aliases = ["strict RAG"]
+definition = "A system that, at inference time, queries a knowledge source external to the model weights, selects part of it based on the query, and conditions generation on that selection."
+see_also = ["Retrieval-Augmented Generation"]
+
+[[term]]
+name = "Retrieval-Augmented Fine-Tuning"
+aliases = ["RAFT"]
+definition = "Supervised fine-tuning recipe that trains an LLM to answer from oracle documents mixed with distractors, with a reasoned answer that quotes the context."
+see_also = ["Oracle document", "Distractor document"]
+
+[[term]]
+name = "Oracle document"
+definition = "In RAFT, a training-set document that contains the information needed to answer the question."
+see_also = ["Retrieval-Augmented Fine-Tuning"]
+
+[[term]]
+name = "Distractor document"
+definition = "A plausible but irrelevant document added to the training context to teach the model to ignore it."
+see_also = ["Retrieval-Augmented Fine-Tuning"]
+
+[[term]]
+name = "Cache-Augmented Generation"
+aliases = ["CAG"]
+definition = "Alternative to RAG that preloads the entire knowledge base into the context of a long-context model and reuses its precomputed KV cache for each query, without retrieval."
+see_also = ["KV cache", "Prefix caching"]
+
+[[term]]
+name = "KV cache"
+aliases = ["key-value cache"]
+definition = "Attention key and value tensors kept for the tokens already processed. Size per token: 2 × layers × KV heads × head dimension × bytes per element."
+see_also = ["Cache-Augmented Generation", "PagedAttention"]
+
+[[term]]
+name = "Prefill"
+definition = "Inference phase that processes all prompt tokens in parallel and builds the KV cache, before token-by-token decoding."
+see_also = ["KV cache"]
+
+[[term]]
+name = "Prefix caching"
+aliases = ["prefix cache"]
+definition = "Reuse, by the inference engine, of the KV cache of a prompt prefix shared by several requests."
+see_also = ["KV cache", "RadixAttention"]
+
+[[term]]
+name = "PagedAttention"
+definition = "KV cache management in fixed-size blocks, inspired by paged virtual memory, which limits fragmentation and enables prefix sharing."
+see_also = ["KV cache"]
+
+[[term]]
+name = "RadixAttention"
+definition = "SGLang mechanism that organizes KV caches in a radix tree to automatically reuse common prefixes across requests."
+see_also = ["Prefix caching"]
+
+[[term]]
+name = "Knowledge injection"
+definition = "Supplying an LLM with knowledge absent from its weights, either through fine-tuning (parametric) or through retrieved context (non-parametric)."
+see_also = ["Fine-tuning"]
+
+[[term]]
+name = "Fine-tuning"
+aliases = ["finetuning"]
+definition = "Continued training of a pretrained model on targeted data to adapt its behavior, format, or knowledge."
+see_also = ["LoRA", "Knowledge injection"]
+
+[[term]]
+name = "LoRA"
+aliases = ["Low-Rank Adaptation"]
+definition = "Efficient fine-tuning method that trains low-rank matrices added to frozen weights; the resulting adapter is lightweight and can be hot-loaded."
+see_also = ["Fine-tuning"]
+
+[[term]]
+name = "REALM"
+aliases = ["Retrieval-Augmented Language Model Pre-Training"]
+definition = "Masked language model pretraining with a jointly learned latent retriever, whose index is refreshed asynchronously."
+see_also = ["RETRO", "Atlas"]
+
+[[term]]
+name = "RETRO"
+aliases = ["Retrieval-Enhanced Transformer"]
+definition = "Language model that integrates neighbors retrieved from a very large datastore through chunked cross-attention."
+see_also = ["REALM", "Chunked cross-attention"]
+
+[[term]]
+name = "Chunked cross-attention"
+definition = "RETRO mechanism in which each input chunk attends to the neighboring passages retrieved for the previous chunk."
+see_also = ["RETRO"]
+
+[[term]]
+name = "Atlas"
+definition = "Retrieval-augmented model that combines a dense retriever and a Fusion-in-Decoder reader trained jointly, aimed at few-shot learning."
+see_also = ["Fusion-in-Decoder", "REALM"]
+
+[[term]]
+name = "Fusion-in-Decoder"
+aliases = ["FiD"]
+definition = "Encoder-decoder architecture in which each passage is encoded separately with the question, then the decoder attends to all the encodings."
+see_also = ["Atlas"]
+
+[[term]]
+name = "kNN-LM"
+aliases = ["k-nearest neighbors language model"]
+definition = "Language model whose next-token distribution is interpolated with a distribution derived from the nearest neighbors in a datastore (context → next token)."
+see_also = ["RETRO"]
+
+[[term]]
+name = "Memory-Augmented RAG"
+definition = "RAG in which the system itself writes to its source (memories, preferences, summaries) and reads it back on subsequent queries."
+see_also = ["Episodic memory", "Semantic memory", "MemGPT"]
+
+[[term]]
+name = "Episodic memory"
+definition = "Memory of dated, contextualized events, for example past exchanges with a user."
+see_also = ["Semantic memory"]
+
+[[term]]
+name = "Semantic memory"
+definition = "Memory of consolidated, generalized facts, detached from the episode that produced them."
+see_also = ["Episodic memory"]
+
+[[term]]
+name = "MemGPT"
+aliases = ["Letta"]
+definition = "Approach that manages an LLM's context like an operating system memory hierarchy, with the model itself moving information through function calls."
+see_also = ["Memory-Augmented RAG"]
+
+[[term]]
+name = "MemoRAG"
+definition = "RAG that builds a compressed global memory of the corpus with a lightweight model; this memory produces clues that guide retrieval."
+see_also = ["Memory-Augmented RAG"]
+
+[[term]]
+name = "Semantic cache"
+aliases = ["semantic caching", "Cache-Augmented RAG"]
+definition = "Engineering pattern that returns a stored answer when a query is semantically close, above a threshold, to a query already processed within the same scope."
+see_also = ["Index version"]
+
+[[term]]
+name = "Index version"
+definition = "Counter incremented at each reindexing of a collection and included in cache keys to invalidate stale results."
+see_also = ["Semantic cache"]
+
+[[term]]
+name = "Federated RAG"
+definition = "RAG that broadcasts the query to several separately governed silos, each applying its own permissions, then fuses the results by rank."
+see_also = ["Fan-out", "Reciprocal Rank Fusion"]
+
+[[term]]
+name = "Fan-out"
+aliases = ["query fan-out"]
+definition = "Parallel dispatch of the same request to several services, with a per-service timeout."
+see_also = ["Federated RAG"]
+
+[[term]]
+name = "Delegated token"
+definition = "Access token passed by the orchestrator to a downstream service, carrying the user's identity so that permissions are enforced at the source."
+see_also = ["Federated RAG"]
+
+[[term]]
+name = "Domain-Specific RAG"
+aliases = ["domain RAG", "specialized RAG"]
+definition = "RAG whose corpus, chunking, vocabulary, embeddings, reranker, and evaluation are adapted to a domain (medical, legal, industrial, code)."
+see_also = ["MedRAG"]
+
+[[term]]
+name = "MedRAG"
+aliases = ["MIRAGE"]
+definition = "Toolkit and benchmark (MIRAGE) for the systematic evaluation of RAG in the medical domain."
+see_also = ["Domain-Specific RAG"]
+
+[[term]]
+name = "Graph-enhanced RAG"
+aliases = ["GraphRAG"]
+definition = "RAG family that structures knowledge as a graph of entities and relationships and exploits that structure during retrieval."
+see_also = ["Code Property Graph"]

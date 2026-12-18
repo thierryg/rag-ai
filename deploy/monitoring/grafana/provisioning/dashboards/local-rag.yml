@@ -1,0 +1,14 @@
+# Grafana provisioning: /etc/grafana/provisioning/dashboards/local-rag.yml
+# Copy deploy/monitoring/grafana/dashboards/local-rag.json into the path below.
+apiVersion: 1
+providers:
+  - name: local-rag
+    orgId: 1
+    folder: local-rag
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana/dashboards/local-rag
+      foldersFromFilesStructure: false

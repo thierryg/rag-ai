@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Hot backup, verification and restore of the local-rag SQLite index.
+
+Standard library only (sqlite3, hashlib). The copy uses the ``sqlite3.Connection.backup``
+API, which is consistent even while another process writes to the database (WAL included).
+
+Usage ::
+
+    local-rag-backup backup  [--db PATH] [--dest DIR] [--keep N]
+    local-rag-backup verify  FILE
+    local-rag-backup list    [--dest DIR]
+    local-rag-backup restore FILE [--db PATH] [--yes] [--user | --no-service-check]
+
+Default paths: ``$LOCAL_RAG_DB``, else ``paths.db`` from the configuration (when the
+local_rag package is importable), else ``/var/lib/local-rag/index.db``; backups go to
+``<database directory>/backups``.
+
+Exit codes:
+    0  success
+    1  error (missing file, I/O, SQLite)
+    2  usage error
+    3  integrity check failed (PRAGMA integrity_check or SHA-256)
+    4  restore refused: a local-rag service is active
+    5  restore not confirmed
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+PREFIX = "index-"
+SUFFIX = ".db"
+UNITS = ("local-rag-api.service", "local-rag-mcp.service", "local-rag-index.service")
+EXIT_ERR, EXIT_USAGE, EXIT_INTEGRITY, EXIT_RUNNING, EXIT_UNCONFIRMED = 1, 2, 3, 4, 5
+
+
+class Failure(Exception):
+    def __init__(self, msg: str, code: int = EXIT_ERR) -> None:
+        super().__init__(msg)
+        self.code = code
+
+
+def log(msg: str) -> None:
+    print(f"local-rag-backup: {msg}", file=sys.stderr, flush=True)
+
+
+def default_db() -> Path:
+    if os.environ.get("LOCAL_RAG_DB"):
+        return Path(os.environ["LOCAL_RAG_DB"]).expanduser()
+    try:
+        from local_rag.config import load_config  # type: ignore[import-not-found]
+        return Path(load_config()["paths"]["db"]).expanduser()
+    except Exception:
+        return Path("/var/lib/local-rag/index.db")
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def integrity(path: Path) -> str:
+    """Result of PRAGMA integrity_check, database opened read-only."""
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        rows = con.execute("PRAGMA integrity_check").fetchall()
+    finally:
+        con.close()
+    return "; ".join(r[0] for r in rows)
+
+
+def fsync_dir(d: Path) -> None:
+    fd = os.open(d, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def copy_db(src: Path, dst: Path) -> None:
+    """Consistent copy src -> dst through the SQLite online backup API."""
+    s = sqlite3.connect(f"file:{src}?mode=ro", uri=True)
+    d = sqlite3.connect(dst)
+    try:
+        s.backup(d, pages=1024)
+        d.execute("PRAGMA journal_mode=DELETE")   # standalone file, no -wal
+    finally:
+        d.close()
+        s.close()
+    with dst.open("rb") as f:
+        os.fsync(f.fileno())
+
+
+def backups(dest: Path) -> list[Path]:
+    """Backups from oldest to newest (modification time, then name)."""
+    found = [p for p in dest.glob(f"{PREFIX}*{SUFFIX}") if p.is_file()]
+    return sorted(found, key=lambda p: (p.stat().st_mtime_ns, p.name))
+
+
+def cmd_backup(a: argparse.Namespace) -> int:
+    db: Path = a.db
+    if not db.is_file():
+        raise Failure(f"database not found: {db}")
+    dest: Path = a.dest or db.parent / "backups"
+    dest.mkdir(mode=0o750, parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    final = dest / f"{PREFIX}{stamp}{SUFFIX}"
+    n = 1
+    while final.exists():                      # two backups within the same second
+        final = dest / f"{PREFIX}{stamp}-{n}{SUFFIX}"
+        n += 1
+    tmp = dest / f".{final.name}.partial"
+    old_umask = os.umask(0o027)
+    try:
+        t0 = time.monotonic()
+        copy_db(db, tmp)
+        res = integrity(tmp)
+        if res != "ok":
+            tmp.unlink(missing_ok=True)
+            raise Failure(f"integrity_check of the copy: {res}", EXIT_INTEGRITY)
+        digest = sha256(tmp)
+        os.replace(tmp, final)
+        Path(f"{final}.sha256").write_text(f"{digest}  {final.name}\n", encoding="ascii")
+        fsync_dir(dest)
+    finally:
+        os.umask(old_umask)
+        tmp.unlink(missing_ok=True)
+    log(f"backup {final} ({final.stat().st_size} bytes, {time.monotonic() - t0:.2f} s, integrity_check=ok)")
+    if a.keep > 0:
+        for old in backups(dest)[:-a.keep]:
+            old.unlink()
+            Path(f"{old}.sha256").unlink(missing_ok=True)
+            log(f"rotation: removed {old.name}")
+    print(final)
+    return 0
+
+
+def verify_file(path: Path) -> None:
+    if not path.is_file():
+        raise Failure(f"backup not found: {path}")
+    side = Path(f"{path}.sha256")
+    if side.is_file():
+        expected = side.read_text(encoding="ascii").split()[0]
+        if sha256(path) != expected:
+            raise Failure(f"SHA-256 does not match {side.name}", EXIT_INTEGRITY)
+    else:
+        log(f"warning: no {side.name}, checksum not verified")
+    try:
+        res = integrity(path)
+    except sqlite3.DatabaseError as exc:
+        raise Failure(f"{path} is not a valid SQLite database: {exc}", EXIT_INTEGRITY) from exc
+    if res != "ok":
+        raise Failure(f"integrity_check: {res}", EXIT_INTEGRITY)
+
+
+def cmd_verify(a: argparse.Namespace) -> int:
+    verify_file(a.file)
+    log(f"{a.file}: integrity_check=ok")
+    return 0
+
+
+def cmd_list(a: argparse.Namespace) -> int:
+    dest: Path = a.dest or a.db.parent / "backups"
+    for p in backups(dest):
+        print(f"{p}\t{p.stat().st_size}")
+    return 0
+
+
+def active_units(user: bool) -> list[str]:
+    if shutil.which("systemctl") is None:
+        return []
+    cmd = ["systemctl", *(["--user"] if user else []), "is-active", *UNITS]
+    out = subprocess.run(cmd, capture_output=True, text=True, check=False).stdout.split()
+    return [u for u, state in zip(UNITS, out) if state in ("active", "activating", "reloading")]
+
+
+def cmd_restore(a: argparse.Namespace) -> int:
+    src: Path = a.file
+    db: Path = a.db
+    verify_file(src)
+    if not a.no_service_check:
+        running = active_units(a.user)
+        if running:
+            raise Failure("active services: " + ", ".join(running)
+                          + ". Stop them first: systemctl " + ("--user " if a.user else "")
+                          + "stop local-rag-api local-rag-mcp local-rag-index.timer local-rag-index",
+                          EXIT_RUNNING)
+    if not a.yes:
+        if not sys.stdin.isatty():
+            raise Failure("non-interactive restore: add --yes", EXIT_UNCONFIRMED)
+        print(f"Database {db} will be replaced by {src}.\n"
+              "The current database is kept with a .pre-restore-<date> suffix.\n"
+              "Type RESTORE to confirm: ", end="", flush=True)
+        if sys.stdin.readline().strip() != "RESTORE":
+            raise Failure("not confirmed, nothing was changed", EXIT_UNCONFIRMED)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    stat = db.stat() if db.exists() else None
+    tmp = db.with_name(f".{db.name}.restore")
+    copy_db(src, tmp)
+    res = integrity(tmp)
+    if res != "ok":
+        tmp.unlink(missing_ok=True)
+        raise Failure(f"integrity_check after copy: {res}", EXIT_INTEGRITY)
+    if stat is not None:
+        keep = db.with_name(f"{db.name}.pre-restore-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}")
+        os.replace(db, keep)
+        log(f"previous database kept as: {keep}")
+        if os.geteuid() == 0:
+            os.chown(tmp, stat.st_uid, stat.st_gid)
+        os.chmod(tmp, stat.st_mode & 0o777)
+    for ext in ("-wal", "-shm"):                # journals of the previous database, now invalid
+        Path(f"{db}{ext}").unlink(missing_ok=True)
+    os.replace(tmp, db)
+    fsync_dir(db.parent)
+    log(f"restore complete: {db} (integrity_check=ok). Restart the services.")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="local-rag-backup", description=__doc__.split("\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def common(s: argparse.ArgumentParser) -> None:
+        s.add_argument("--db", type=Path, default=None, help="SQLite index database")
+
+    s = sub.add_parser("backup", help="hot backup + integrity_check + rotation")
+    common(s)
+    s.add_argument("--dest", type=Path, help="backup directory")
+    s.add_argument("--keep", type=int, default=7, help="number of backups kept (0 = all)")
+    s.set_defaults(fn=cmd_backup)
+
+    s = sub.add_parser("verify", help="verify a backup")
+    s.add_argument("file", type=Path)
+    s.set_defaults(fn=cmd_verify)
+
+    s = sub.add_parser("list", help="list backups")
+    common(s)
+    s.add_argument("--dest", type=Path)
+    s.set_defaults(fn=cmd_list)
+
+    s = sub.add_parser("restore", help="restore a backup (services stopped)")
+    common(s)
+    s.add_argument("file", type=Path)
+    s.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--user", action="store_true", help="check systemctl --user units")
+    g.add_argument("--no-service-check", action="store_true",
+                   help="skip the service state check (no systemd)")
+    s.set_defaults(fn=cmd_restore)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = build_parser().parse_args(argv)
+    if getattr(a, "db", "unset") is None:
+        a.db = default_db()
+    try:
+        return a.fn(a)
+    except Failure as exc:
+        log(f"error: {exc}")
+        return exc.code
+    except (OSError, sqlite3.Error) as exc:
+        log(f"error: {exc}")
+        return EXIT_ERR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

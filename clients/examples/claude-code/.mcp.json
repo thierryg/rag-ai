@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "local-rag": {
+      "type": "stdio",
+      "command": "/opt/local-rag/.venv/bin/python",
+      "args": [
+        "-m",
+        "local_rag.mcp_server",
+        "--db",
+        "/var/lib/local-rag/index.db"
+      ]
+    },
+    "local-rag-http": {
+      "type": "http",
+      "url": "http://127.0.0.1:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer ${LOCAL_RAG_MCP_TOKEN}"
+      }
+    }
+  }
+}

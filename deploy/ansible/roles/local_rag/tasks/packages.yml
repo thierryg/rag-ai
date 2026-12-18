@@ -1,0 +1,17 @@
+---
+- name: Refresh the apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Refresh the pacman package databases (metadata only)
+  community.general.pacman:
+    update_cache: true
+  changed_when: false
+  when: ansible_facts['os_family'] == 'Archlinux'
+
+- name: Install Python >= 3.11 and tools
+  ansible.builtin.package:
+    name: "{{ local_rag_os_packages }}"
+    state: present

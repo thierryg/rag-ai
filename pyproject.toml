@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-rag-platform"
+version = "0.1.0"
+description = "Plateforme RAG locale et souveraine pour GNU/Linux — implémentation de référence"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = []                       # le cœur (index, RAG, CLI) n'utilise que la stdlib
+
+[project.optional-dependencies]
+mcp = ["mcp>=2.3,<3", "uvicorn>=0.30"]  # serveur MCP (SDK officiel)
+server = ["starlette>=0.40", "uvicorn>=0.30"]              # API HTTP, webchat, admin
+code = ["tree-sitter>=0.25", "tree-sitter-language-pack>=1.0"]  # découpage AST du code
+all = ["local-rag-platform[mcp,server,code]"]
+docs = ["weasyprint>=60", "pygments>=2.17"]
+
+[project.scripts]
+local-rag = "local_rag.cli:main"
+local-rag-mcp = "local_rag.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+local_rag = ["data/*.toml", "api/static/**/*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"

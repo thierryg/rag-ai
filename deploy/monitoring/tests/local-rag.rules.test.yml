@@ -1,0 +1,305 @@
+# promtool test rules deploy/monitoring/tests/local-rag.rules.test.yml
+# Synthetic series: each alert is tested for the firing case and, where useful, the quiet case.
+rule_files:
+  - ../rules/local-rag.rules.yml
+
+evaluation_interval: 30s
+
+tests:
+  # --- API unreachable -------------------------------------------------------
+  - interval: 30s
+    input_series:
+      - series: 'up{job="local-rag-api", instance="127.0.0.1:8780"}'
+        values: '1x4 0x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LocalRagApiDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LocalRagApiDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: local-rag-api, instance: "127.0.0.1:8780"}
+            exp_annotations:
+              description: 'Target 127.0.0.1:8780 has not answered for 2 min. Check journalctl -u local-rag-api.'
+              runbook: 'docs/chapters/22-monitoring.md#api-unreachable'
+              summary: 'local-rag API unreachable from Prometheus'
+
+  # --- LLM unreachable: continuous errors for 5 min, then none -------------
+  - interval: 1m
+    input_series:
+      - series: 'local_rag_llm_errors_total{model="qwen3", kind="unreachable"}'
+        values: '0+2x15 30x30'
+      - series: 'local_rag_llm_errors_total{model="qwen3", kind="http"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LocalRagLlmUnreachable
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: LocalRagLlmUnreachable
+        exp_alerts:
+          - exp_labels: {severity: critical, model: qwen3}
+            exp_annotations:
+              description: '10 unreachable/timeout errors over 5 min, continuously for 5 min.'
+              runbook: 'docs/chapters/22-monitoring.md#llm-unreachable'
+              summary: 'LLM server unreachable or timing out (qwen3)'
+      - eval_time: 30m
+        alertname: LocalRagLlmUnreachable
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: LocalRagLlmProtocolErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, model: qwen3, kind: http}
+            exp_annotations:
+              description: 'More than 5 http errors in 15 min: missing model, context limit or unexpected format.'
+              runbook: 'docs/chapters/22-monitoring.md#llm-unreachable'
+              summary: 'LLM responses failing (http, qwen3)'
+
+  # --- 5xx ratio: 10% for 15 min ------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'local_rag_http_requests_total{route="/api/v1/search", method="POST", status="200"}'
+        values: '0+54x30'
+      - series: 'local_rag_http_requests_total{route="/api/v1/search", method="POST", status="500"}'
+        values: '0+6x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: LocalRagHighErrorRate
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: LocalRagHighErrorRate
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              description: '5xx ratio: 10% over 5 min, for 10 min.'
+              runbook: 'docs/chapters/22-monitoring.md#error-rate'
+              summary: 'More than 5% of HTTP responses are 5xx'
+
+  # --- High error ratio but negligible traffic: no alert ------------
+  - interval: 1m
+    input_series:
+      - series: 'local_rag_http_requests_total{route="/api/v1/search", method="POST", status="500"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: LocalRagHighErrorRate
+        exp_alerts: []
+
+  # --- p95 latencies ------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # All searches fall in the (2.5, 5] bucket: p95 between 2.5 and 5 s.
+      - series: 'local_rag_http_request_duration_seconds_bucket{route="/api/v1/search", le="0.5"}'
+        values: '0x30'
+      - series: 'local_rag_http_request_duration_seconds_bucket{route="/api/v1/search", le="2.5"}'
+        values: '0x30'
+      - series: 'local_rag_http_request_duration_seconds_bucket{route="/api/v1/search", le="5"}'
+        values: '0+10x30'
+      - series: 'local_rag_http_request_duration_seconds_bucket{route="/api/v1/search", le="+Inf"}'
+        values: '0+10x30'
+      # Slow /api/v1/ask (streaming) must NOT trigger the HTTP latency alert.
+      - series: 'local_rag_http_request_duration_seconds_bucket{route="/api/v1/ask", le="5"}'
+        values: '0x30'
+      - series: 'local_rag_http_request_duration_seconds_bucket{route="/api/v1/ask", le="+Inf"}'
+        values: '0+10x30'
+      # LLM: every request above 300 s.
+      - series: 'local_rag_llm_request_duration_seconds_bucket{model="qwen3", le="60"}'
+        values: '0x30'
+      - series: 'local_rag_llm_request_duration_seconds_bucket{model="qwen3", le="300"}'
+        values: '0x30'
+      - series: 'local_rag_llm_request_duration_seconds_bucket{model="qwen3", le="+Inf"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: LocalRagSearchLatencyHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, route: /api/v1/search}
+            exp_annotations:
+              description: 'p95 = 4.875s. Retrieval alone (no LLM) should stay well under 2 s.'
+              runbook: 'docs/chapters/22-monitoring.md#latency'
+              summary: '/api/v1/search p95 above 2 s'
+      - eval_time: 25m
+        alertname: LocalRagLlmLatencyHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, model: qwen3}
+            exp_annotations:
+              description: 'Close to the default llm.timeout_s = 300 s: timeouts are imminent.'
+              runbook: 'docs/chapters/22-monitoring.md#latency'
+              summary: 'LLM call p95 above 240 s (qwen3)'
+
+  # --- Context truncation ---------------------------------------------------
+  - interval: 5m
+    input_series:
+      - series: 'local_rag_context_truncation_suspected_total{model="qwen3"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LocalRagContextTruncationSuspected
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: LocalRagContextTruncationSuspected
+        exp_alerts:
+          - exp_labels: {severity: warning, model: qwen3}
+            exp_annotations:
+              description: 'prompt_tokens equal to a default context size: check num_ctx / --ctx-size and llm.context_window.'
+              runbook: 'docs/chapters/22-monitoring.md#context-truncation'
+              summary: 'Silent context truncation suspected (qwen3)'
+      - eval_time: 140m
+        alertname: LocalRagContextTruncationSuspected
+        exp_alerts: []
+
+  # --- Answers without sources: 50% of 60 answers per hour ----------------
+  - interval: 1m
+    input_series:
+      - series: 'local_rag_http_requests_total{route="/api/v1/ask", method="POST", status="200"}'
+        values: '0+1x150'
+      - series: 'local_rag_answers_without_sources_total'
+        values: '0+0.5x150'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: LocalRagAnswersWithoutSources
+        exp_alerts: []
+      - eval_time: 120m
+        alertname: LocalRagAnswersWithoutSources
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              description: '1 h ratio: 50%. Empty or stale index, overly strict ACLs, or out-of-corpus questions.'
+              runbook: 'docs/chapters/22-monitoring.md#answers-without-sources'
+              summary: 'More than 30% of answers have no source'
+
+  # --- Stale index and empty index ----------------------------------------------
+  # Test time starts at 0: a last success at t=0 becomes stale after 26 h.
+  # 5 min interval: with a longer one the series would go stale (5 min lookback) between points.
+  - interval: 5m
+    input_series:
+      - series: 'local_rag_index_last_success_timestamp_seconds{collection="docs"}'
+        values: '0x400'
+      - series: 'local_rag_index_last_success_timestamp_seconds{collection="code"}'
+        values: '0+300x400'
+      - series: 'local_rag_index_chunks{collection="docs"}'
+        values: '1200x400'
+      - series: 'local_rag_index_chunks{collection="vide"}'
+        values: '0x400'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: LocalRagIndexStale
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: LocalRagIndexStale
+        exp_alerts:
+          - exp_labels: {severity: warning, collection: docs}
+            exp_annotations:
+              description: 'Last success 1d 3h 0m 0s ago. Check systemctl status local-rag-index.timer.'
+              runbook: 'docs/chapters/22-monitoring.md#stale-index'
+              summary: 'Collection docs not reindexed for more than 26 h'
+      - eval_time: 2h
+        alertname: LocalRagIndexEmpty
+        exp_alerts:
+          - exp_labels: {severity: warning, collection: vide}
+            exp_annotations:
+              description: 'No chunk indexed: missing path, read permissions (ProtectHome) or include/exclude filters.'
+              runbook: 'docs/chapters/22-monitoring.md#stale-index'
+              summary: 'Collection vide is empty'
+
+  # --- Disk, memory, exporters ---------------------------------------------
+  - interval: 5m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{instance="h", device="/dev/sda2", mountpoint="/var", fstype="ext4"}'
+        values: '5e9x20'
+      - series: 'node_filesystem_size_bytes{instance="h", device="/dev/sda2", mountpoint="/var", fstype="ext4"}'
+        values: '100e9x20'
+      - series: 'node_filesystem_readonly{instance="h", device="/dev/sda2", mountpoint="/var", fstype="ext4"}'
+        values: '0x20'
+      - series: 'node_filesystem_avail_bytes{instance="h", device="tmpfs", mountpoint="/run", fstype="tmpfs"}'
+        values: '1x20'
+      - series: 'node_filesystem_size_bytes{instance="h", device="tmpfs", mountpoint="/run", fstype="tmpfs"}'
+        values: '100x20'
+      - series: 'node_filesystem_readonly{instance="h", device="tmpfs", mountpoint="/run", fstype="tmpfs"}'
+        values: '0x20'
+      - series: 'node_memory_MemAvailable_bytes{instance="h"}'
+        values: '1e9x20'
+      - series: 'node_memory_MemTotal_bytes{instance="h"}'
+        values: '64e9x20'
+      - series: 'up{job="node", instance="127.0.0.1:9100"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HostDiskAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: h, device: /dev/sda2, mountpoint: /var, fstype: ext4}
+            exp_annotations:
+              description: 'Free space: 5%. The SQLite index, its backups and the models often share this volume.'
+              runbook: 'docs/chapters/22-monitoring.md#disk'
+              summary: 'Less than 10% free space on /var'
+      - eval_time: 30m
+        alertname: HostMemoryLow
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: h}
+            exp_annotations:
+              description: 'OOM risk for the LLM server (model weights and KV cache in RAM).'
+              runbook: 'docs/chapters/22-monitoring.md#memory'
+              summary: 'Less than 5% memory available'
+      - eval_time: 30m
+        alertname: ExporterDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: "127.0.0.1:9100"}
+            exp_annotations:
+              runbook: 'docs/chapters/22-monitoring.md#exporters'
+              summary: 'Exporter node unreachable (127.0.0.1:9100)'
+
+  - interval: 5m
+    input_series:
+      # Decreasing by 0.3 GB/5 min from 40 GB: empty in a little over 11 h.
+      - series: 'node_filesystem_avail_bytes{instance="h", device="/dev/nvme0n1p3", mountpoint="/", fstype="xfs"}'
+        values: '40e9-0.3e9x120'
+      - series: 'node_filesystem_size_bytes{instance="h", device="/dev/nvme0n1p3", mountpoint="/", fstype="xfs"}'
+        values: '500e9x120'
+      - series: 'node_filesystem_readonly{instance="h", device="/dev/nvme0n1p3", mountpoint="/", fstype="xfs"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 8h
+        alertname: HostDiskWillFillIn24h
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: h, device: /dev/nvme0n1p3, mountpoint: /, fstype: xfs}
+            exp_annotations:
+              runbook: 'docs/chapters/22-monitoring.md#disk'
+              summary: '/ will be full within 24 h (6 h trend)'
+
+  # --- GPU: nvidia_gpu_exporter, then DCGM exporter -----------------------------
+  - interval: 1m
+    input_series:
+      - series: 'nvidia_smi_memory_used_bytes{uuid="gpu-0"}'
+        values: '23.5e9x20'
+      - series: 'nvidia_smi_memory_total_bytes{uuid="gpu-0"}'
+        values: '24e9x20'
+      - series: 'nvidia_smi_temperature_gpu{uuid="gpu-0"}'
+        values: '70x5 90x15'
+      - series: 'DCGM_FI_DEV_FB_USED_BYTES{gpu="1", UUID="gpu-1"}'
+        values: '10e9x20'
+      - series: 'DCGM_FI_DEV_FB_CAPACITY_BYTES{gpu="1", UUID="gpu-1"}'
+        values: '80e9x20'
+      - series: 'DCGM_FI_DEV_GPU_TEMP_CELSIUS{gpu="1", UUID="gpu-1"}'
+        values: '88x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: GpuMemoryAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: warning, uuid: gpu-0}
+            exp_annotations:
+              description: 'Usage: 97.92%. A second model (embeddings, reranker) or a longer context will cause an OOM or offloading to system RAM.'
+              runbook: 'docs/chapters/22-monitoring.md#gpu'
+              summary: 'GPU memory more than 95% used'
+      - eval_time: 15m
+        alertname: GpuTemperatureHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, uuid: gpu-0}
+            exp_annotations:
+              description: 'Temperature 90 °C. Compare with "GPU Slowdown Temp" from nvidia-smi -q -d TEMPERATURE and adjust the threshold.'
+              runbook: 'docs/chapters/22-monitoring.md#gpu'
+              summary: 'GPU above 85 °C'
+          - exp_labels: {severity: warning, gpu: "1", UUID: gpu-1}
+            exp_annotations:
+              description: 'Temperature 88 °C. Compare with "GPU Slowdown Temp" from nvidia-smi -q -d TEMPERATURE and adjust the threshold.'
+              runbook: 'docs/chapters/22-monitoring.md#gpu'
+              summary: 'GPU above 85 °C'

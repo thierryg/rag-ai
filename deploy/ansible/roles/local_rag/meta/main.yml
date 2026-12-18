@@ -1,0 +1,23 @@
+---
+galaxy_info:
+  role_name: local_rag
+  namespace: local_rag
+  author: local-rag platform
+  description: Install the local-rag platform (venv, service account, configuration, secrets, hardened systemd units).
+  license: Apache-2.0
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+    - name: Ubuntu
+      versions: [jammy, noble]
+    - name: EL
+      versions: ["9"]
+    - name: Fedora
+      versions: [all]
+    - name: opensuse
+      versions: [all]
+    - name: ArchLinux
+      versions: [all]
+  galaxy_tags: [rag, llm, systemd]
+dependencies: []

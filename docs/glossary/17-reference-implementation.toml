@@ -1,0 +1,93 @@
+[[term]]
+name = "SQLite FTS5"
+aliases = ["FTS5"]
+definition = "SQLite full-text search module: inverted index, native bm25() ranking, and unicode61 and trigram tokenizers. The reference engine uses it for lexical and exact search."
+
+[[term]]
+name = "Trigram tokenizer"
+aliases = ["trigram index"]
+definition = "Splits text into three-character sequences so that arbitrary substrings can be searched; well suited to code identifiers."
+
+[[term]]
+name = "Incremental indexing"
+definition = "Index update limited to added, modified, or deleted files, detected by size, modification time, and SHA-256 digest. Only chunks of modified files are re-embedded."
+
+[[term]]
+name = "Citation"
+aliases = ["source reference"]
+definition = "Identifier of the exact passage used in an answer; in the reference engine it has the form collection:path:start_line-end_line."
+
+[[term]]
+name = "Path confinement"
+aliases = ["path traversal protection"]
+definition = "Check that resolves a requested path and refuses any file outside the indexed root (../, absolute paths, symbolic links that leave the root)."
+
+[[term]]
+name = "readOnlyHint"
+definition = "MCP annotation stating that a tool does not modify its environment; clients can use it to reduce approval prompts."
+
+[[term]]
+name = "WAL mode"
+aliases = ["Write-Ahead Logging"]
+definition = "SQLite journaling mode that allows concurrent reads during a write and consistent recovery after an interruption."
+
+[[term]]
+name = "Schema migration"
+aliases = ["user_version"]
+definition = "Versioned, non-destructive upgrade of the index database, tracked with PRAGMA user_version; v1 holds the lexical tables and v2 adds the vector tables."
+
+[[term]]
+name = "Brute-force vector search"
+aliases = ["exact k-NN", "flat search"]
+definition = "Exact nearest-neighbor search that scores every stored vector; its cost is linear in the collection size, which bounds it to small and medium collections."
+see_also = ["Approximate nearest neighbor"]
+
+[[term]]
+name = "VectorStore protocol"
+aliases = ["VectorStore"]
+definition = "Python protocol that isolates the vector backend of the engine; the SQLite implementation is provided, and sqlite-vec or Qdrant backends can be plugged in behind it."
+
+[[term]]
+name = "Embedding model binding"
+aliases = ["ModelMismatch", "reembed"]
+definition = "Rule that ties each collection to one embedding model and dimension; mixing models is refused, and the --reembed option clears and recomputes every vector."
+
+[[term]]
+name = "Asymmetric prefixes"
+aliases = ["query prefix", "document prefix"]
+definition = "Fixed strings prepended to queries and documents before embedding, required by models such as E5 or nomic-embed-text."
+
+[[term]]
+name = "Lexical-only fallback"
+aliases = ["hybrid fallback"]
+definition = "Behavior of the hybrid mode when embeddings are disabled: it runs BM25 alone and reports the fallback in the retrieval event."
+
+[[term]]
+name = "Reranker fallback"
+aliases = ["rerank_error"]
+definition = "Behavior when the reranking server fails: the engine keeps the RRF order, emits a rerank_error event, and still answers."
+
+[[term]]
+name = "Context header"
+definition = "Line prepended to a code chunk for indexing and embedding (path, parent class, signature); the chunk content itself stays an exact copy of the source lines."
+see_also = ["AST chunking"]
+
+[[term]]
+name = "Grammar cache"
+aliases = ["tree-sitter grammar download"]
+definition = "Local directory of tree-sitter grammars (native libraries); the engine reads it without network access, and filling it is an explicit installation step."
+
+[[term]]
+name = "Local principal"
+aliases = ["Principal"]
+definition = "Identity of a local caller (CLI, MCP stdio): the operating-system user, with groups read from security.users or security.default_groups."
+
+[[term]]
+name = "Truncation suspicion"
+aliases = ["truncation_suspected"]
+definition = "Event emitted when the prompt token count equals 2048, 4096, or 8192, or reaches the configured context window: a sign that the server silently cut the context."
+
+[[term]]
+name = "Gold set"
+aliases = ["gold.jsonl"]
+definition = "Versioned list of questions with expected passages and graded relevance, used to compute Recall@k, MRR, and nDCG@10 for each retrieval mode."

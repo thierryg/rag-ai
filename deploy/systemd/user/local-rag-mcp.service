@@ -1,0 +1,48 @@
+# User variant (systemctl --user). Installed into ~/.config/systemd/user/ by install.sh --user.
+# %h = $HOME, %E = $XDG_CONFIG_HOME (~/.config by default). Contract: CONTRACTS.md §1.
+[Unit]
+Description=local-rag Streamable HTTP MCP server (127.0.0.1:8765/mcp)
+Documentation=https://www.freedesktop.org/software/systemd/man/systemd.exec.html
+
+[Service]
+Type=exec
+ExecStart=%h/.local/share/local-rag/.venv/bin/local-rag mcp --transport streamable-http --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+EnvironmentFile=%E/local-rag/secrets.env
+Environment=LOCAL_RAG_CONFIG=%E/local-rag/config.toml
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=%h/.local/share/local-rag
+SyslogIdentifier=local-rag-mcp
+
+# --- Hardening available in a user manager --------------------------------
+# Namespace-based options (ProtectSystem, PrivateTmp...) need unprivileged user
+# namespaces; systemd then enables PrivateUsers implicitly.
+# Sources under $HOME stay readable (no ProtectHome); only the data directory
+# is writable.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=%h/.local/share/local-rag
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>local-rag — admin</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/common.js" defer></script>
+  <script src="/static/admin.js" defer></script>
+</head>
+<body class="admin">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">◆</span> local-rag <span class="muted">admin</span></div>
+    <div class="topbar-actions">
+      <span id="conn" class="pill" role="status">—</span>
+      <button type="button" id="refresh" class="ghost">Refresh</button>
+      <button type="button" id="logout" class="ghost">Forget token</button>
+      <a class="ghost button" href="/">Webchat</a>
+    </div>
+  </header>
+
+  <main id="main" class="admin-main">
+    <section id="login" class="card login" hidden aria-labelledby="login-title">
+      <h1 id="login-title">Administrator sign-in</h1>
+      <p class="muted">Enter the value of <code>LOCAL_RAG_ADMIN_TOKEN</code>. It stays in this tab (sessionStorage).</p>
+      <form id="login-form" class="row">
+        <label for="admin-token" class="sr-only">Admin token</label>
+        <input id="admin-token" type="password" autocomplete="off" spellcheck="false" required
+               placeholder="Admin token">
+        <button type="submit" class="primary">Sign in</button>
+      </form>
+      <p id="login-error" class="error-text" role="alert"></p>
+    </section>
+
+    <div id="panels" hidden>
+      <section aria-labelledby="state-title">
+        <h2 id="state-title">Status</h2>
+        <div id="cards" class="cards"></div>
+      </section>
+
+      <div class="two-cols">
+        <section class="card" aria-labelledby="coll-title">
+          <div class="section-head">
+            <h2 id="coll-title">Collections</h2>
+          </div>
+          <div class="table-wrap">
+            <table id="coll-table">
+              <caption class="sr-only">Indexed and declared collections</caption>
+              <thead><tr><th scope="col">Name</th><th scope="col" class="num">Files</th>
+                <th scope="col" class="num">Chunks</th><th scope="col">Groups</th><th scope="col">Root</th>
+                <th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <h3>Indexing jobs</h3>
+          <ul id="jobs" class="jobs" aria-live="polite"></ul>
+        </section>
+
+        <section class="card" aria-labelledby="models-title">
+          <h2 id="models-title">LLM server models</h2>
+          <ul id="models" class="models"></ul>
+        </section>
+      </div>
+
+      <section class="card" aria-labelledby="cfg-title">
+        <div class="section-head">
+          <h2 id="cfg-title">Configuration</h2>
+          <span id="cfg-path" class="muted mono"></span>
+        </div>
+        <p class="hint">No secret in this file: a <code>*_env</code> key names the environment variable that holds the secret. Server-side validation, timestamped backup and atomic write; a service restart is required.</p>
+        <label for="cfg-editor" class="sr-only">TOML content of the configuration</label>
+        <textarea id="cfg-editor" class="editor" spellcheck="false" rows="22" aria-describedby="cfg-result"></textarea>
+        <div class="row end">
+          <button type="button" id="cfg-validate" class="ghost">Validate</button>
+          <button type="button" id="cfg-save" class="primary">Save</button>
+        </div>
+        <div id="cfg-result" class="result" role="status" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

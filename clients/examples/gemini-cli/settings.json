@@ -1,0 +1,31 @@
+{
+  "mcpServers": {
+    "local-rag": {
+      "command": "/opt/local-rag/.venv/bin/python",
+      "args": [
+        "-m",
+        "local_rag.mcp_server",
+        "--db",
+        "/var/lib/local-rag/index.db"
+      ],
+      "timeout": 600000,
+      "trust": false,
+      "includeTools": [
+        "list_collections",
+        "search_documents",
+        "search_code",
+        "get_source_lines",
+        "get_document_metadata"
+      ]
+    },
+    "local-rag-http": {
+      "httpUrl": "http://127.0.0.1:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer $LOCAL_RAG_MCP_TOKEN"
+      }
+    }
+  },
+  "privacy": {
+    "usageStatisticsEnabled": false
+  }
+}

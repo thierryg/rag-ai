@@ -1,0 +1,41 @@
+---
+- name: Render /etc/local-rag/config.toml
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: "{{ local_rag_conf_dir }}/config.toml"
+    owner: root
+    group: "{{ local_rag_user }}"
+    mode: "0640"
+    backup: true
+    validate: "{{ local_rag_venv }}/bin/python -c 'import sys, pathlib; from local_rag.config import load_config; load_config([pathlib.Path(sys.argv[1])])' %s"
+  notify:
+    - Restart local-rag-api
+    - Restart local-rag-mcp
+
+- name: Write secrets from the vault (values hidden)
+  ansible.builtin.template:
+    src: secrets.env.j2
+    dest: "{{ local_rag_conf_dir }}/secrets.env"
+    owner: root
+    group: root
+    mode: "0600"
+  when: local_rag_secrets | length > 0
+  no_log: true
+  notify:
+    - Restart local-rag-api
+    - Restart local-rag-mcp
+
+- name: Generate secrets on the host when absent (values never displayed or overwritten)
+  ansible.builtin.command:
+    argv: "{{ [local_rag_python_bin, '-c', local_rag_secret_script, local_rag_conf_dir ~ '/secrets.env'] + local_rag_secret_names }}"
+    creates: "{{ local_rag_conf_dir }}/secrets.env"
+  when: local_rag_secrets | length == 0
+  no_log: true
+
+- name: Enforce secrets.env ownership and mode
+  ansible.builtin.file:
+    path: "{{ local_rag_conf_dir }}/secrets.env"
+    owner: root
+    group: root
+    mode: "0600"
+  when: not ansible_check_mode

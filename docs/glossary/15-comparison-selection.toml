@@ -1,0 +1,73 @@
+[[term]]
+name = "Selection matrix"
+aliases = ["Problem-driven selection"]
+definition = "Table that maps a measured symptom of a RAG system (missing passages, poor ranking, hallucinations when nothing is found) to its likely cause and to the first technique to add. It favors fixing the observed defect over adopting techniques by default."
+see_also = ["Reference architecture", "Hybrid RAG"]
+
+[[term]]
+name = "Reference architecture"
+definition = "Documented combination of components for a typical use case (simple document RAG, source code RAG, multimodal RAG, GraphRAG, Agentic RAG). It is a starting point to validate through evaluation, not a prescription."
+see_also = ["Selection matrix"]
+
+[[term]]
+name = "Strict RAG"
+definition = "Property of a technique that conditions generation on a retrieval performed at inference time. CAG and RAFT are not strict RAG; Federated RAG and Domain-specific RAG are."
+see_also = ["Cache-Augmented Generation", "RAFT"]
+
+[[term]]
+name = "Hybrid RAG"
+aliases = ["Hybrid retrieval"]
+definition = "RAG pipeline that combines BM25 lexical retrieval and dense retrieval and fuses the result lists, typically with RRF. It is the recommended default first stage."
+see_also = ["Hybrid Search", "Reciprocal Rank Fusion"]
+
+[[term]]
+name = "Re-Ranking RAG"
+aliases = ["Cross-encoder reranker"]
+definition = "Pipeline in which a first-stage retrieval returns a top-k list that a cross-encoder then rescores. It is the first fix when relevant passages are retrieved but poorly ranked."
+see_also = ["Reranking", "Cross-encoder"]
+
+[[term]]
+name = "Sentence-Window Retrieval"
+aliases = ["Sentence-Window"]
+definition = "Technique that indexes individual sentences and, at retrieval time, returns the matching sentence together with a window of surrounding sentences."
+see_also = ["Auto-Merging Retrieval", "Parent-Child Retrieval"]
+
+[[term]]
+name = "Auto-Merging Retrieval"
+aliases = ["Auto-Merging"]
+definition = "Technique that indexes small chunks organized in a hierarchy and replaces them with their parent chunk when enough of the parent's children are retrieved, to restore a coherent context."
+see_also = ["Sentence-Window Retrieval", "Parent-Child Retrieval"]
+
+[[term]]
+name = "Conversational RAG"
+aliases = ["Query condensation"]
+definition = "Variant that rewrites a follow-up question and the conversation history into a standalone query before retrieval. It is required in dialogue, at the cost of one extra LLM call."
+see_also = ["Query Routing"]
+
+[[term]]
+name = "Semantic cache"
+definition = "Optimization that reuses a previous answer when a new query is semantically close to a cached one. It gives very low latency on a hit but is not strict RAG."
+see_also = ["Cache-Augmented Generation"]
+
+[[term]]
+name = "Multi-hop question"
+aliases = ["Multi-hop", "Iterative RAG"]
+definition = "Question whose answer requires chaining several facts (A → B → C), so that a single retrieval is not enough. It calls for query decomposition, iterative retrieval, or an agentic loop."
+see_also = ["Query Decomposition", "Agentic RAG"]
+
+[[term]]
+name = "Adaptive routing"
+aliases = ["Adaptive router"]
+definition = "Component that classifies each query (simple, code, synthesis, multi-hop) and sends it to the matching pipeline, so that cost and latency stay proportional to query complexity."
+see_also = ["Adaptive-RAG", "Query Routing"]
+
+[[term]]
+name = "Explicit refusal"
+aliases = ["Refusal to answer", "Relevance threshold"]
+definition = "Behavior in which the system answers that it does not know when the relevance evaluator judges the retrieved context insufficient, instead of generating an unsupported answer."
+see_also = ["CRAG", "Hallucination"]
+
+[[term]]
+name = "Domain-specific RAG"
+definition = "RAG specialized for a domain (medical, legal, industrial) through its corpus, extraction, vocabulary, and evaluation. Its complexity, latency, and GPU needs vary with the domain."
+see_also = ["Federated RAG"]

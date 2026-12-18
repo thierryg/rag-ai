@@ -1,0 +1,6 @@
+---
+# Fedora packages. The listen address is not managed here: check /etc/default/prometheus.
+local_rag_monitoring_packages: [golang-github-prometheus, node-exporter]
+local_rag_monitoring_services: [prometheus, prometheus-node-exporter]
+local_rag_monitoring_args_file: ""
+local_rag_monitoring_args_var: ""

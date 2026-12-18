@@ -1,0 +1,72 @@
+# {{ ansible_managed }}
+# local-rag configuration rendered by the local_rag Ansible role.
+# Reference with comments: deploy/config/config.example.toml. Contract: CONTRACTS.md §2.
+# No secret here: *_env keys name the variables defined in /etc/local-rag/secrets.env.
+
+[paths]
+db = "{{ local_rag_data_dir }}/index.db"
+data_dir = "{{ local_rag_data_dir }}"
+
+[llm]
+base_url = {{ local_rag_llm_base_url | to_json }}
+model = {{ local_rag_llm_model | to_json }}
+api_key_env = "LOCAL_RAG_LLM_KEY"
+context_window = {{ local_rag_llm_context_window | int }}
+max_tokens = {{ local_rag_llm_max_tokens | int }}
+temperature = 0.1
+timeout_s = {{ local_rag_llm_timeout_s | int }}
+
+[embeddings]
+enabled = {{ local_rag_embeddings_enabled | bool | to_json }}
+base_url = {{ local_rag_embeddings_base_url | to_json }}
+model = {{ local_rag_embeddings_model | to_json }}
+api_key_env = "LOCAL_RAG_EMBED_KEY"
+
+[rerank]
+enabled = {{ local_rag_rerank_enabled | bool | to_json }}
+base_url = {{ local_rag_rerank_base_url | to_json }}
+model = {{ local_rag_rerank_model | to_json }}
+api_key_env = "LOCAL_RAG_RERANK_KEY"
+
+[retrieval]
+mode = {{ local_rag_retrieval_mode | to_json }}
+k = {{ local_rag_retrieval_k | int }}
+# Grammars are only downloaded by the opt-in local_rag_grammars step, never at run time.
+code_grammar_dir = "{{ local_rag_data_dir }}/grammars"
+code_grammar_download = false
+
+[api]
+host = {{ local_rag_api_host | to_json }}
+port = {{ local_rag_api_port | int }}
+token_env = "LOCAL_RAG_API_TOKEN"
+admin_token_env = "LOCAL_RAG_ADMIN_TOKEN"
+allowed_origins = {{ local_rag_api_allowed_origins | to_json }}
+log_questions = {{ local_rag_api_log_questions | bool | to_json }}
+
+[mcp]
+host = {{ local_rag_mcp_host | to_json }}
+port = {{ local_rag_mcp_port | int }}
+token_env = "LOCAL_RAG_MCP_TOKEN"
+
+[security]
+default_groups = {{ local_rag_default_groups | to_json }}
+{% if local_rag_users | length > 0 %}
+{# The reindexing timer runs as the service account: it must be an administrator. #}
+{% set users = local_rag_users | combine({local_rag_user: {'admin': true}}, recursive=true) %}
+{% for name, attrs in users | dictsort %}
+
+[security.users.{{ name | to_json }}]
+{% for key, value in attrs | dictsort %}
+{{ key }} = {{ value | to_json }}
+{% endfor %}
+{% endfor %}
+{% else %}
+users = {}
+{% endif %}
+{% for name, col in local_rag_collections | dictsort %}
+
+[collections.{{ name | to_json }}]
+{% for key in ['path', 'groups', 'include', 'exclude', 'schedule'] if key in col %}
+{{ key }} = {{ col[key] | to_json }}
+{% endfor %}
+{% endfor %}

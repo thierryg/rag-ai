@@ -1,0 +1,81 @@
+---
+- name: Create the local-rag group
+  ansible.builtin.group:
+    name: "{{ local_rag_user }}"
+    system: true
+    state: present
+
+- name: Create the local-rag service account (no login shell)
+  ansible.builtin.user:
+    name: "{{ local_rag_user }}"
+    group: "{{ local_rag_user }}"
+    system: true
+    shell: "{{ local_rag_nologin }}"
+    home: "{{ local_rag_data_dir }}"
+    create_home: false
+    comment: local-rag service
+    state: present
+
+- name: Create directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ local_rag_prefix }}", owner: root, group: root, mode: "0755"}
+    - {path: "{{ local_rag_prefix }}/bin", owner: root, group: root, mode: "0755"}
+    - {path: "{{ local_rag_prefix }}/dist", owner: root, group: root, mode: "0755"}
+    - {path: "{{ local_rag_conf_dir }}", owner: root, group: "{{ local_rag_user }}", mode: "0750"}
+    - {path: "{{ local_rag_data_dir }}", owner: "{{ local_rag_user }}", group: "{{ local_rag_user }}", mode: "0750"}
+    - {path: "{{ local_rag_data_dir }}/backups", owner: "{{ local_rag_user }}", group: "{{ local_rag_user }}", mode: "0750"}
+    - {path: "{{ local_rag_data_dir }}/grammars", owner: "{{ local_rag_user }}", group: "{{ local_rag_user }}", mode: "0750"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Create the virtual environment
+  ansible.builtin.command:
+    argv: ["{{ local_rag_python_bin }}", -m, venv, "{{ local_rag_venv }}"]
+    creates: "{{ local_rag_venv }}/bin/python"
+
+- name: Copy the package wheel
+  ansible.builtin.copy:
+    src: "{{ local_rag_package_wheel }}"
+    dest: "{{ local_rag_prefix }}/dist/"
+    owner: root
+    group: root
+    mode: "0644"
+  when: local_rag_package_wheel | length > 0
+
+- name: Copy the offline wheelhouse
+  ansible.builtin.copy:
+    src: "{{ local_rag_wheelhouse | regex_replace('/*$', '') }}/"
+    dest: "{{ local_rag_prefix }}/wheelhouse/"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  when: local_rag_wheelhouse | length > 0
+
+# pip is called through the venv interpreter: the ansible.builtin.pip module would need
+# the "packaging" library on the host interpreter. The version is pinned from the wheel
+# file name, so a new wheel upgrades and an unchanged one is a no-op.
+- name: Install local-rag-platform in the virtual environment
+  ansible.builtin.command:
+    argv: >-
+      {{ [local_rag_venv ~ '/bin/python', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-input']
+         + (local_rag_pip_extra_args | split) + [local_rag_pip_spec] }}
+  register: local_rag_pip_result
+  changed_when: "'Successfully installed' in local_rag_pip_result.stdout"
+  notify:
+    - Restart local-rag-api
+    - Restart local-rag-mcp
+
+- name: Install the backup script
+  ansible.builtin.copy:
+    src: "{{ local_rag_backup_script_src }}"
+    dest: "{{ local_rag_prefix }}/bin/local-rag-backup"
+    owner: root
+    group: root
+    mode: "0755"

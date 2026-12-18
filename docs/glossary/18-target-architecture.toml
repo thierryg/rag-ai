@@ -1,0 +1,36 @@
+[[term]]
+name = "ADR"
+aliases = ["Architecture Decision Record", "Architecture decision"]
+definition = "Short record of an architecture decision, the rejected alternatives, the reason for the choice, and the condition that would justify revisiting it."
+
+[[term]]
+name = "Application facade"
+aliases = ["RagService", "Facade"]
+definition = "Single entry point of the core, called by every adapter (API, webchat, MCP, CLI); it enforces access control, orchestrates retrieval and generation, and emits monitoring events."
+see_also = ["Protocol adapter", "Principal"]
+
+[[term]]
+name = "Protocol adapter"
+definition = "Component that translates an external protocol (HTTP, SSE, MCP, OpenAI API, command line) into application facade calls, with no business logic of its own."
+
+[[term]]
+name = "Principal"
+definition = "Calling identity (name, groups, administrator status) passed to the facade; it determines which collections are visible."
+see_also = ["ACL"]
+
+[[term]]
+name = "Webchat"
+definition = "Conversational web interface served locally by the API, which displays the streamed answer and its cited sources."
+
+[[term]]
+name = "Sovereignty levels A, B, C"
+definition = "Classification of an integration according to the data that leaves the machine: A, fully local; B, local tools but a remote model; C, mandatory routing through a third-party service."
+see_also = ["Sovereignty level"]
+
+[[term]]
+name = "Atomic write"
+definition = "Writing a file to a temporary file in the same directory and then renaming it, so that a reader always sees either the complete old version or the complete new version."
+
+[[term]]
+name = "Reverse proxy"
+definition = "Front-end server (Caddy, nginx) that terminates TLS and forwards requests to services listening on loopback."

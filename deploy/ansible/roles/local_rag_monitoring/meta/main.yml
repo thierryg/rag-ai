@@ -1,0 +1,19 @@
+---
+galaxy_info:
+  role_name: local_rag_monitoring
+  namespace: local_rag
+  author: local-rag platform
+  description: Optional local monitoring for local-rag (Prometheus, node_exporter, rules, Grafana provisioning, Alloy).
+  license: Apache-2.0
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+    - name: Ubuntu
+      versions: [jammy, noble]
+    - name: Fedora
+      versions: [all]
+    - name: ArchLinux
+      versions: [all]
+  galaxy_tags: [prometheus, grafana, monitoring]
+dependencies: []

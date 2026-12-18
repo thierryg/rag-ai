@@ -1,0 +1,51 @@
+# Contract: docs/architecture/CONTRACTS.md §1 (locations) and §4 (ports).
+# Installed into /etc/systemd/system/ by install.sh --system or the local_rag Ansible role.
+[Unit]
+Description=local-rag hot backup of the SQLite index
+Documentation=https://www.freedesktop.org/software/systemd/man/systemd.exec.html
+# Script: deploy/backup/local-rag-backup, installed into /opt/local-rag/bin/.
+
+[Service]
+Type=oneshot
+ExecStart=/opt/local-rag/.venv/bin/python /opt/local-rag/bin/local-rag-backup backup --db /var/lib/local-rag/index.db --dest /var/lib/local-rag/backups --keep 7
+Nice=10
+IOSchedulingClass=idle
+User=local-rag
+Group=local-rag
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/var/lib/local-rag
+StateDirectory=local-rag
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/local-rag
+SyslogIdentifier=local-rag-backup
+
+# --- Hardening (systemd.exec(5)) ------------------------------------------
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0027

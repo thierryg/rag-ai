@@ -1,0 +1,149 @@
+[[term]]
+name = "Prometheus"
+aliases = []
+definition = "Open-source monitoring system that scrapes metrics over HTTP, stores them as time series and evaluates recording and alerting rules written in PromQL."
+see_also = ["PromQL", "Scrape", "Alerting rule"]
+
+[[term]]
+name = "PromQL"
+aliases = ["Prometheus Query Language"]
+definition = "Query language of Prometheus, used in dashboards and rules to select, aggregate and compute over time series, for example rate() over a counter."
+see_also = ["Prometheus", "Recording rule"]
+
+[[term]]
+name = "Scrape"
+aliases = ["scrape target", "job"]
+definition = "Periodic HTTP request by which Prometheus reads the /metrics endpoint of a target. The up metric is 1 when the last scrape succeeded and 0 otherwise."
+see_also = ["Exporter"]
+
+[[term]]
+name = "Exporter"
+aliases = []
+definition = "Program that exposes metrics of a system it does not control in the Prometheus format, such as node_exporter for the host or a GPU exporter for NVIDIA cards."
+see_also = ["node_exporter", "DCGM exporter", "nvidia_gpu_exporter"]
+
+[[term]]
+name = "node_exporter"
+aliases = ["node exporter"]
+definition = "Prometheus exporter for host metrics: file systems, memory, CPU, network. The disk and memory alerts of local-rag rely on it."
+see_also = ["Exporter"]
+
+[[term]]
+name = "DCGM exporter"
+aliases = ["dcgm-exporter", "DCGM_FI"]
+definition = "NVIDIA exporter based on the Data Center GPU Manager; it exposes DCGM_FI_* metrics such as GPU temperature and framebuffer memory, for GPUs listed in the DCGM support matrix."
+see_also = ["nvidia_gpu_exporter", "Exporter"]
+
+[[term]]
+name = "nvidia_gpu_exporter"
+aliases = ["nvidia_smi metrics"]
+definition = "Community Prometheus exporter that reads NVML or nvidia-smi and exposes nvidia_smi_* metrics; it suits workstations and any card that nvidia-smi supports."
+see_also = ["DCGM exporter", "Exporter"]
+
+[[term]]
+name = "Counter"
+aliases = []
+definition = "Metric type whose value only increases, except when the process restarts. It is read through rate() or increase(), never directly."
+see_also = ["Gauge", "Histogram"]
+
+[[term]]
+name = "Gauge"
+aliases = []
+definition = "Metric type whose value can go up and down, such as the number of chunks of a collection or the timestamp of the last successful indexing run."
+see_also = ["Counter"]
+
+[[term]]
+name = "Histogram"
+aliases = ["bucket", "_bucket"]
+definition = "Metric type that counts observations in cumulative buckets bounded by le; histogram_quantile() estimates a percentile from the bucket rates."
+see_also = ["Percentile"]
+
+[[term]]
+name = "Percentile"
+aliases = ["p95", "quantile"]
+definition = "Value below which a given share of observations falls; the 95th percentile (p95) of latency is exceeded by 5% of requests. With histograms it is an estimate interpolated within a bucket."
+see_also = ["Histogram"]
+
+[[term]]
+name = "Recording rule"
+aliases = []
+definition = "Prometheus rule that precomputes a PromQL expression into a new series, such as local_rag:http_errors:ratio_rate5m, to make dashboards and alerts cheaper and simpler."
+see_also = ["Alerting rule"]
+
+[[term]]
+name = "Alerting rule"
+aliases = ["alert"]
+definition = "Prometheus rule whose PromQL condition, once true for the duration given by for, produces a firing alert with labels and annotations such as a runbook link."
+see_also = ["Recording rule", "Runbook", "Alertmanager"]
+
+[[term]]
+name = "Alertmanager"
+aliases = []
+definition = "Prometheus component that receives alerts, groups and deduplicates them, applies silences and sends notifications."
+see_also = ["Alerting rule"]
+
+[[term]]
+name = "promtool"
+aliases = ["promtool test rules"]
+definition = "Prometheus command-line tool that checks configuration and rule files and runs unit tests of rules against synthetic series."
+see_also = ["Prometheus", "Alerting rule"]
+
+[[term]]
+name = "Grafana"
+aliases = []
+definition = "Visualization tool that displays dashboards built from data sources such as Prometheus and Loki."
+see_also = ["Provisioning"]
+
+[[term]]
+name = "Provisioning"
+aliases = ["Grafana provisioning"]
+definition = "Grafana mechanism that loads data sources and dashboards from files at startup, which makes the monitoring setup reproducible and versioned."
+see_also = ["Grafana"]
+
+[[term]]
+name = "journald"
+aliases = ["systemd-journald", "journalctl"]
+definition = "systemd logging service that stores structured log entries with fields such as _SYSTEMD_UNIT and SYSLOG_IDENTIFIER; journalctl queries it."
+see_also = ["SyslogIdentifier", "Grafana Alloy"]
+
+[[term]]
+name = "SyslogIdentifier"
+aliases = []
+definition = "systemd directive that sets the identifier attached to the log lines of a service; local-rag uses local-rag-api, local-rag-mcp and local-rag-index."
+see_also = ["journald"]
+
+[[term]]
+name = "Grafana Alloy"
+aliases = ["Alloy"]
+definition = "Grafana telemetry collector configured in its own component language; its loki.source.journal component reads journald and forwards entries to Loki. It replaces Promtail."
+see_also = ["Promtail", "Loki"]
+
+[[term]]
+name = "Promtail"
+aliases = []
+definition = "Former Grafana Loki log shipper, at end of life since March 2, 2026; Grafana Alloy replaces it."
+see_also = ["Grafana Alloy"]
+
+[[term]]
+name = "Loki"
+aliases = ["Grafana Loki", "LogQL"]
+definition = "Log aggregation system that indexes labels rather than log content; it is queried with LogQL from Grafana."
+see_also = ["Grafana Alloy"]
+
+[[term]]
+name = "Runbook"
+aliases = ["incident procedure"]
+definition = "Written procedure that tells an operator how to diagnose and resolve a given alert; each local-rag alert links to one through its runbook annotation."
+see_also = ["Alerting rule"]
+
+[[term]]
+name = "Silent context truncation"
+aliases = ["context truncation"]
+definition = "Situation where an LLM server cuts a prompt longer than its configured context window without reporting an error, so the model answers without part of the retrieved passages."
+see_also = ["Runbook"]
+
+[[term]]
+name = "Linear prediction"
+aliases = ["predict_linear"]
+definition = "PromQL function that extrapolates a series with a linear regression over a time range; it predicts when a file system will be full."
+see_also = ["PromQL"]

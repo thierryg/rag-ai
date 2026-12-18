@@ -1,0 +1,52 @@
+# Prometheus for a local-rag host (recommended: --web.listen-address=127.0.0.1:9090).
+# Contract: docs/architecture/CONTRACTS.md §4 (ports) and §5 (metrics).
+#
+# The API serves /metrics without authentication on loopback only: Prometheus must
+# therefore run on the same host. Never publish /metrics through the reverse proxy.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    platform: local-rag
+
+rule_files:
+  - /etc/prometheus/rules/local-rag.rules.yml
+
+# Uncomment when a local Alertmanager is deployed.
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ["127.0.0.1:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+
+  # local-rag API: application metrics (§5).
+  - job_name: local-rag-api
+    metrics_path: /metrics
+    scrape_interval: 15s
+    static_configs:
+      - targets: ["127.0.0.1:8780"]
+        labels:
+          service: local-rag-api
+
+  # node_exporter: disk, memory, CPU (default port 9100).
+  - job_name: node
+    static_configs:
+      - targets: ["127.0.0.1:9100"]
+
+  # NVIDIA GPU, workstation or single-host server:
+  # nvidia_gpu_exporter (https://github.com/utkuozdemir/nvidia_gpu_exporter), port 9835,
+  # nvidia_smi_* metrics through NVML or nvidia-smi; works with any card nvidia-smi supports.
+  - job_name: nvidia-gpu
+    static_configs:
+      - targets: ["127.0.0.1:9835"]
+
+  # Data-center variant: NVIDIA DCGM exporter (https://github.com/NVIDIA/dcgm-exporter),
+  # port 9400 in the NVIDIA documentation, DCGM_FI_* metrics. Enable one OR the other.
+  # - job_name: dcgm
+  #   static_configs:
+  #     - targets: ["127.0.0.1:9400"]

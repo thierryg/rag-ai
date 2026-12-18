@@ -1,0 +1,191 @@
+[[term]]
+name = "Multimodal RAG"
+aliases = ["MRAG"]
+definition = "RAG whose query, corpus, or answer includes at least one modality other than text: image, rendered page, table, audio, or video."
+see_also = ["Visual RAG", "Vision-Language Model"]
+
+[[term]]
+name = "Vision-Language Model"
+aliases = ["VLM"]
+definition = "A model that processes images and text jointly, usually a vision encoder coupled with a language model, capable of describing, reading, or reasoning about images."
+see_also = ["Multimodal RAG", "ColPali"]
+
+[[term]]
+name = "OCR"
+aliases = ["Optical Character Recognition"]
+definition = "Conversion of an image of text into machine-readable text, usually accompanied by bounding boxes and confidence scores per word or per line."
+see_also = ["OCR-based RAG", "Bounding Box"]
+
+[[term]]
+name = "OCR-based RAG"
+aliases = []
+definition = "A pipeline that converts image documents to text through OCR and then applies a text RAG; its recognition and structure errors propagate to the index and to generation."
+see_also = ["OCR", "Document Layout RAG"]
+
+[[term]]
+name = "Document Layout Analysis"
+aliases = ["layout analysis"]
+definition = "Detection and typing of the regions of a page (title, paragraph, table, figure, caption, header) together with their coordinates."
+see_also = ["Document Layout RAG", "Reading Order"]
+
+[[term]]
+name = "Document Layout RAG"
+aliases = ["layout-aware RAG"]
+definition = "RAG whose ingestion analyzes layout, reading order, and table structure to produce structured chunks with page and bbox provenance."
+see_also = ["Docling", "Document Layout Analysis"]
+
+[[term]]
+name = "Reading Order"
+aliases = []
+definition = "The sequence in which the regions of a page must be read (columns, main flow, captions); a wrong order produces incoherent chunks."
+see_also = ["Document Layout Analysis"]
+
+[[term]]
+name = "Bounding Box"
+aliases = ["bbox"]
+definition = "A coordinate rectangle that locates an element on a page; it makes it possible to highlight the source of a citation."
+see_also = ["Provenance"]
+
+[[term]]
+name = "Provenance"
+aliases = []
+definition = "Metadata that links an indexed fragment to its exact origin: file, page, bbox, timestamp, or section path."
+see_also = ["Bounding Box"]
+
+[[term]]
+name = "Docling"
+aliases = []
+definition = "IBM Research's document conversion toolkit, which combines layout analysis, table structure recognition, and optional OCR, with a structured pivot format and hierarchical chunkers."
+see_also = ["Document Layout RAG", "TableFormer"]
+
+[[term]]
+name = "TableFormer"
+aliases = []
+definition = "A table structure recognition model (rows, columns, merged cells) used in the Docling pipeline."
+see_also = ["Docling", "Table Serialization"]
+
+[[term]]
+name = "Table Serialization"
+aliases = ["table linearization"]
+definition = "Conversion of a structured table to text for indexing or generation: Markdown, HTML, \"key: value\" rows, or a summary linked to the parent table."
+see_also = ["TableFormer", "Text-to-SQL"]
+
+[[term]]
+name = "Text-to-SQL"
+aliases = []
+definition = "LLM generation of a SQL query from a natural-language question, executed against structured tables."
+see_also = ["Table Serialization"]
+
+[[term]]
+name = "Visual RAG"
+aliases = ["vision-native RAG"]
+definition = "RAG that directly encodes page images or other images with a vision model, without OCR, and can generate with a VLM that reads the retrieved pages."
+see_also = ["ColPali", "VisRAG"]
+
+[[term]]
+name = "ColPali"
+aliases = []
+definition = "A document retrieval model that encodes each page image into one embedding per patch through a VLM, then ranks pages by MaxSim late interaction with the query tokens."
+see_also = ["Late Interaction", "MaxSim", "ViDoRe", "ColQwen"]
+
+[[term]]
+name = "ColQwen"
+aliases = ["ColQwen2"]
+definition = "A variant of the ColPali method built on the Qwen2-VL VLM, which accepts dynamic image resolutions."
+see_also = ["ColPali"]
+
+[[term]]
+name = "VisRAG"
+aliases = ["VisRAG-Ret", "VisRAG-Gen"]
+definition = "A VLM-based RAG pipeline: dual-encoder retrieval that produces one vector per page (VisRAG-Ret), and generation from the retrieved page images (VisRAG-Gen)."
+see_also = ["Visual RAG", "ColPali"]
+
+[[term]]
+name = "ViDoRe"
+aliases = ["Visual Document Retrieval Benchmark"]
+definition = "A benchmark for retrieving visually rich documents, introduced with ColPali."
+see_also = ["ColPali"]
+
+[[term]]
+name = "Late Interaction"
+aliases = []
+definition = "A retrieval scheme in which the query and the document are encoded separately into multiple vectors and interact only at scoring time (for example, MaxSim), as in ColBERT."
+see_also = ["MaxSim", "Multi-vector Embedding"]
+
+[[term]]
+name = "MaxSim"
+aliases = []
+definition = "Late-interaction score: the sum, over the query vectors, of the maximum similarity with the document vectors."
+see_also = ["Late Interaction", "ColPali"]
+
+[[term]]
+name = "Multi-vector Embedding"
+aliases = []
+definition = "Representation of a document by a set of vectors (one per token or per patch) rather than a single vector; more expressive, but more expensive to store."
+see_also = ["Late Interaction", "Patch Embedding"]
+
+[[term]]
+name = "Patch Embedding"
+aliases = []
+definition = "A vector associated with a small square region of the image, as split by a VLM's vision encoder."
+see_also = ["Multi-vector Embedding", "ColPali"]
+
+[[term]]
+name = "Image Captioning"
+aliases = ["captioning"]
+definition = "Automatic production of a text description of an image by a vision-language model, which can then be indexed as text."
+see_also = ["Image RAG", "Vision-Language Model"]
+
+[[term]]
+name = "Dual Encoder"
+aliases = ["image-text bi-encoder", "joint embedding", "two-tower encoder"]
+definition = "An architecture with two encoders, one for images and one for text, trained contrastively to project matching images and texts into a shared vector space."
+see_also = ["Image RAG"]
+
+[[term]]
+name = "Image RAG"
+aliases = []
+definition = "RAG that retrieves relevant images, either through captions indexed as text or through joint image-text embeddings."
+see_also = ["Image Captioning", "Dual Encoder"]
+
+[[term]]
+name = "Automatic Speech Recognition"
+aliases = ["ASR", "speech-to-text"]
+definition = "Automatic transcription of speech into text, ideally with timestamps per segment or per word."
+see_also = ["Audio RAG", "Speaker Diarization"]
+
+[[term]]
+name = "Speaker Diarization"
+aliases = ["diarization"]
+definition = "Segmentation of a recording by speaker (\"who spoke when\"), used to attribute transcribed segments to speakers."
+see_also = ["Automatic Speech Recognition", "Audio RAG"]
+
+[[term]]
+name = "Voice Activity Detection"
+aliases = ["VAD"]
+definition = "Detection of the intervals that contain speech in an audio signal, to skip silence and noise before ASR."
+see_also = ["Automatic Speech Recognition"]
+
+[[term]]
+name = "Audio RAG"
+aliases = []
+definition = "An engineering pattern, with no identified founding publication, that transcribes audio with timestamped ASR and then applies a text RAG whose citations are time segments."
+see_also = ["Automatic Speech Recognition", "Video RAG"]
+
+[[term]]
+name = "Video RAG"
+aliases = ["VideoRAG"]
+definition = "RAG that retrieves videos or video segments and generates from their sampled frames and their transcript."
+see_also = ["Keyframe Sampling", "Audio RAG"]
+
+[[term]]
+name = "Keyframe Sampling"
+aliases = ["frame sampling"]
+definition = "Selection of a few representative frames per video segment (uniformly or at shot changes); the main cost lever of a Video RAG."
+see_also = ["Video RAG", "Shot Detection"]
+
+[[term]]
+name = "Shot Detection"
+aliases = ["scene detection", "shot boundary detection"]
+definition = "Detection of shot or scene changes in a video to split it into coherent units."
+see_also = ["Keyframe Sampling"]

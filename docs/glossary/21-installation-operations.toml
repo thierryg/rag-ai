@@ -1,0 +1,179 @@
+[[term]]
+name = "Dry run"
+aliases = ["simulation", "plan mode"]
+definition = "Execution mode that prints the planned actions without changing the system. install.sh runs in this mode unless --yes is given."
+see_also = ["Idempotence"]
+
+[[term]]
+name = "Idempotence"
+aliases = ["idempotent"]
+definition = "Property of an operation whose repeated application leaves the system in the same state as a single application. A second install.sh run, or a second Ansible run reporting changed=0, demonstrates it."
+see_also = ["Dry run", "Ansible role"]
+
+[[term]]
+name = "Service account"
+aliases = ["system user", "local-rag account"]
+definition = "Unprivileged system user and group, without a login shell, under which the local-rag services run. It owns /var/lib/local-rag and reads the configuration through its group."
+see_also = ["systemd unit"]
+
+[[term]]
+name = "systemd unit"
+aliases = ["unit file", "service unit"]
+definition = "Configuration file that tells systemd how to run a service, timer or other object. local-rag ships api, mcp, index and backup services plus two timers, in system and user variants."
+see_also = ["systemd timer", "Drop-in"]
+
+[[term]]
+name = "systemd timer"
+aliases = ["timer unit"]
+definition = "Unit that starts another unit on a calendar or monotonic schedule. With Persistent=true, a run missed while the host was off happens at the next boot."
+see_also = ["systemd unit"]
+
+[[term]]
+name = "Drop-in"
+aliases = ["override", "unit.d"]
+definition = "File in a <unit>.d/ directory that overrides or extends some settings of a unit without editing it, for example to let a service read sources under /home."
+see_also = ["systemd unit", "ProtectHome"]
+
+[[term]]
+name = "ProtectSystem"
+aliases = ["ProtectSystem=strict"]
+definition = "systemd sandboxing option. In strict mode, the whole file system is read-only for the service except the paths listed in ReadWritePaths= and the API file systems."
+see_also = ["ProtectHome", "Service hardening"]
+
+[[term]]
+name = "ProtectHome"
+aliases = []
+definition = "systemd sandboxing option that hides /home, /root and /run/user from a service (yes), exposes them read-only (read-only), or replaces them with an empty tmpfs (tmpfs) into which selected paths can be bind-mounted."
+see_also = ["ProtectSystem", "Drop-in"]
+
+[[term]]
+name = "Service hardening"
+aliases = ["sandboxing", "systemd hardening"]
+definition = "Set of systemd.exec options that reduce what a compromised service can do: no new privileges, empty capability set, system call filter, restricted address families and namespaces, read-only file system."
+see_also = ["ProtectSystem", "Exposure level"]
+
+[[term]]
+name = "Exposure level"
+aliases = ["systemd-analyze security"]
+definition = "Score from 0 (most protected) to 10 computed by systemd-analyze security from the sandboxing options of a unit. The --offline mode scores a unit file without loading it."
+see_also = ["Service hardening"]
+
+[[term]]
+name = "EnvironmentFile"
+aliases = ["secrets.env"]
+definition = "systemd directive that loads NAME=value lines into the environment of a service. local-rag uses it to pass tokens from /etc/local-rag/secrets.env, mode 0600, so that no secret appears in config.toml."
+see_also = ["Ansible Vault"]
+
+[[term]]
+name = "Virtual environment"
+aliases = ["venv"]
+definition = "Isolated Python installation with its own site-packages, created with python -m venv. local-rag lives in /opt/local-rag/.venv so that its dependencies never touch the system Python."
+see_also = ["Wheelhouse"]
+
+[[term]]
+name = "Wheel"
+aliases = ["whl"]
+definition = "Built distribution format of a Python package, installed by pip without running a build step. The Ansible role installs local-rag from a wheel built from the repository."
+see_also = ["Wheelhouse"]
+
+[[term]]
+name = "Wheelhouse"
+aliases = ["offline install"]
+definition = "Directory of wheels for a package and all its dependencies, used with pip --no-index --find-links to install without network access. It must match the Python version and architecture of the target."
+see_also = ["Wheel", "Virtual environment"]
+
+[[term]]
+name = "Extra"
+aliases = ["optional dependencies", "extras_require"]
+definition = "Named group of optional dependencies declared in pyproject.toml. local-rag defines server, mcp, code and all; the core needs only the standard library."
+see_also = ["Virtual environment"]
+
+[[term]]
+name = "Ansible role"
+aliases = ["role"]
+definition = "Reusable unit of Ansible automation with tasks, handlers, templates, defaults and an argument specification. local_rag installs the platform; local_rag_monitoring adds Prometheus and node_exporter."
+see_also = ["Argument specification", "Handler"]
+
+[[term]]
+name = "Handler"
+aliases = []
+definition = "Ansible task run once at the end of a play, or at flush_handlers, only when another task notified it. The local_rag role uses handlers to reload systemd and restart services after a change."
+see_also = ["Ansible role"]
+
+[[term]]
+name = "Argument specification"
+aliases = ["argument_specs"]
+definition = "File meta/argument_specs.yml that declares the type, default and allowed values of the variables of a role; Ansible validates them before running the role."
+see_also = ["Ansible role"]
+
+[[term]]
+name = "Ansible Vault"
+aliases = ["ansible-vault"]
+definition = "Ansible feature that encrypts variable files with a password. local-rag secrets can be stored in an encrypted group_vars file; the role writes them with no_log so they never appear in the output."
+see_also = ["EnvironmentFile"]
+
+[[term]]
+name = "Check mode"
+aliases = ["--check", "dry run (Ansible)"]
+definition = "Ansible execution mode that reports what would change without changing it. Combined with --diff, it shows the differences in managed files."
+see_also = ["Idempotence"]
+
+[[term]]
+name = "SQLite online backup API"
+aliases = ["Connection.backup", ".backup"]
+definition = "SQLite interface that copies a live database page by page into another database and produces a consistent snapshot even while other connections write to it. Python exposes it as sqlite3.Connection.backup."
+see_also = ["integrity_check", "Write-ahead log"]
+
+[[term]]
+name = "integrity_check"
+aliases = ["PRAGMA integrity_check"]
+definition = "SQLite pragma that verifies the structure of a database file and returns ok when no problem is found. The backup script runs it on every copy before keeping it, and before a restore."
+see_also = ["SQLite online backup API"]
+
+[[term]]
+name = "Write-ahead log"
+aliases = ["WAL", "-wal file"]
+definition = "SQLite journal mode in which changes are appended to a separate -wal file before being checkpointed into the database. A backup is switched back to the DELETE journal mode so that it is a single self-contained file."
+see_also = ["SQLite online backup API"]
+
+[[term]]
+name = "Backup rotation"
+aliases = ["retention"]
+definition = "Policy that deletes the oldest backups beyond a fixed count. local-rag-backup keeps the --keep most recent copies, seven by default."
+see_also = ["SQLite online backup API"]
+
+[[term]]
+name = "Reverse proxy"
+aliases = ["TLS termination", "Caddy", "nginx"]
+definition = "Server that accepts client connections, terminates TLS and forwards requests to a backend on loopback. For local-rag it also blocks /metrics, disables buffering on streaming routes and restricts the administration routes."
+see_also = ["Server-sent events"]
+
+[[term]]
+name = "Server-sent events"
+aliases = ["SSE", "text/event-stream"]
+definition = "HTTP streaming format in which the server sends a sequence of events over one response. A proxy must not buffer or compress these responses, or the events arrive all at once."
+see_also = ["Reverse proxy"]
+
+[[term]]
+name = "HTTP Strict Transport Security"
+aliases = ["HSTS"]
+definition = "Response header that tells browsers to use only HTTPS for a host during a given period, which prevents downgrade to plain HTTP."
+see_also = ["Reverse proxy"]
+
+[[term]]
+name = "Lingering"
+aliases = ["loginctl enable-linger"]
+definition = "systemd-logind setting that keeps a user's service manager running after the user logs out, which a user install needs for its services and timers."
+see_also = ["systemd unit"]
+
+[[term]]
+name = "XDG Base Directory"
+aliases = ["XDG_CONFIG_HOME", "XDG_DATA_HOME"]
+definition = "freedesktop.org specification of per-user configuration and data directories, by default ~/.config and ~/.local/share. A user install of local-rag follows it."
+see_also = ["Virtual environment"]
+
+[[term]]
+name = "Tree-sitter grammar"
+aliases = ["grammar"]
+definition = "Compiled parser for one programming language used by the AST code chunker. local-rag never downloads grammars at run time; an explicit opt-in step downloads them once at install time."
+see_also = ["Extra"]

@@ -1,0 +1,12 @@
+# Daily backup, after the reindexing window (02:30 + at most 30 min).
+[Unit]
+Description=local-rag daily index backup (user)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=15m
+Persistent=true
+Unit=local-rag-backup.service
+
+[Install]
+WantedBy=timers.target

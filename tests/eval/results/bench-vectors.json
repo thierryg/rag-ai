@@ -1,0 +1,72 @@
+{
+  "env": {
+    "python": "3.14.5",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "numpy": true
+  },
+  "flat": [
+    {
+      "vectors": 10000,
+      "dim": 768,
+      "backend": "stdlib",
+      "median_query_s": 0.2572,
+      "matrix_mib": 29.3
+    },
+    {
+      "vectors": 10000,
+      "dim": 768,
+      "backend": "numpy",
+      "median_query_s": 0.0004,
+      "matrix_mib": 29.3
+    },
+    {
+      "vectors": 50000,
+      "dim": 768,
+      "backend": "stdlib",
+      "median_query_s": 1.2826,
+      "matrix_mib": 146.5
+    },
+    {
+      "vectors": 50000,
+      "dim": 768,
+      "backend": "numpy",
+      "median_query_s": 0.0053,
+      "matrix_mib": 146.5
+    },
+    {
+      "vectors": 200000,
+      "dim": 768,
+      "backend": "stdlib",
+      "median_query_s": 5.653,
+      "matrix_mib": 585.9
+    },
+    {
+      "vectors": 200000,
+      "dim": 768,
+      "backend": "numpy",
+      "median_query_s": 0.0146,
+      "matrix_mib": 585.9
+    }
+  ],
+  "sqlite": [
+    {
+      "vectors": 10000,
+      "dim": 768,
+      "insert_s": 1.32,
+      "first_query_s": 0.058,
+      "cached_query_s": 0.003,
+      "db_mib": 60.0,
+      "backend": "numpy"
+    },
+    {
+      "vectors": 50000,
+      "dim": 768,
+      "insert_s": 6.72,
+      "first_query_s": 0.188,
+      "cached_query_s": 0.0048,
+      "db_mib": 220.1,
+      "backend": "numpy"
+    }
+  ]
+}

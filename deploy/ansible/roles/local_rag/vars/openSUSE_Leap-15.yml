@@ -1,0 +1,4 @@
+---
+# openSUSE Leap 15 ships Python 3.6 as python3; python311 is a separate package.
+local_rag_os_packages: [python311, acl]
+local_rag_os_python: /usr/bin/python3.11

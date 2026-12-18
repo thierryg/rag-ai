@@ -1,0 +1,221 @@
+[[term]]
+name = "Token"
+aliases = []
+definition = "Subword unit processed by a language model, produced by a tokenizer (BPE, WordPiece, Unigram). Context sizes, chunk sizes, and costs are expressed in tokens."
+see_also = ["Context window"]
+
+[[term]]
+name = "Context window"
+aliases = []
+definition = "Maximum number of tokens an LLM processes in one pass, prompt and output included. In RAG, it is the budget that retrieved passages must fit within."
+see_also = ["Token", "Lost in the middle"]
+
+[[term]]
+name = "Autoregressive decoding"
+aliases = []
+definition = "Token-by-token generation in which each generated token is fed back as input to predict the next one, according to P(x_t | x_1..x_{t-1})."
+see_also = ["Prefill", "KV cache"]
+
+[[term]]
+name = "Prefill"
+aliases = ["Time to first token", "TTFT"]
+definition = "Inference phase that processes the full prompt in parallel before generation. Its cost grows with prompt length and determines the time to first token."
+see_also = ["Autoregressive decoding"]
+
+[[term]]
+name = "KV cache"
+aliases = ["Key-value cache"]
+definition = "Memory that stores the attention key and value projections for tokens already processed. Its size grows linearly with context length and the number of concurrent requests."
+see_also = ["PagedAttention", "Cache-Augmented Generation"]
+
+[[term]]
+name = "PagedAttention"
+aliases = []
+definition = "Paged KV cache management introduced by vLLM, which reduces memory fragmentation and increases the concurrency of an inference server."
+see_also = ["KV cache"]
+
+[[term]]
+name = "Hallucination"
+aliases = []
+definition = "An LLM's production of a plausible statement that is not grounded in facts or in the provided context. In RAG, it mostly takes the form of unfaithfulness to the context."
+see_also = ["Grounding", "Faithfulness"]
+
+[[term]]
+name = "Parametric memory"
+aliases = []
+definition = "Knowledge implicitly encoded in a model's weights. It can only be updated through training and cannot cite a source."
+see_also = ["Non-parametric memory"]
+
+[[term]]
+name = "Non-parametric memory"
+aliases = []
+definition = "Knowledge stored explicitly in an external index queried by a retriever. It can be modified without retraining and can be cited."
+see_also = ["Parametric memory", "Retriever-reader"]
+
+[[term]]
+name = "Embedding"
+aliases = ["Vector representation"]
+definition = "Fixed-dimension dense vector associated with a text (or an image) such that semantically similar content yields nearby vectors."
+see_also = ["Bi-encoder", "Cosine similarity"]
+
+[[term]]
+name = "Cosine similarity"
+aliases = []
+definition = "Dot product of two vectors divided by the product of their norms. On normalized vectors, it yields the same ranking as the dot product and the L2 distance."
+see_also = ["Embedding"]
+
+[[term]]
+name = "Bi-encoder"
+aliases = ["Dual encoder"]
+definition = "Architecture that encodes the query and the document separately and then compares their vectors. It enables corpus precomputation and ANN search."
+see_also = ["Cross-encoder", "Late Interaction"]
+
+[[term]]
+name = "Cross-encoder"
+aliases = []
+definition = "Model that processes the concatenated query and document together to produce a relevance score. Accurate but expensive, it is reserved for reranking."
+see_also = ["Bi-encoder", "Reranking"]
+
+[[term]]
+name = "Late Interaction"
+aliases = ["MaxSim"]
+definition = "Scoring that keeps one embedding per token and sums, for each query token, the maximum similarity with the document tokens. It is the principle behind ColBERT."
+see_also = ["Bi-encoder", "Cross-encoder"]
+
+[[term]]
+name = "InfoNCE"
+aliases = ["Contrastive loss"]
+definition = "Contrastive loss function that maximizes the similarity of a query with its positive passage relative to negative passages, using a temperature."
+see_also = ["Hard negative"]
+
+[[term]]
+name = "Hard negative"
+aliases = []
+definition = "Irrelevant example that is close to the query, for example drawn from BM25, used to make the contrastive training of a retriever more discriminative."
+see_also = ["InfoNCE"]
+
+[[term]]
+name = "Approximate Nearest Neighbor"
+aliases = ["ANN", "Approximate Nearest Neighbour", "Approximate nearest neighbor search"]
+definition = "Search for the vectors closest to a query that accepts missing some true neighbors in exchange for sublinear time."
+see_also = ["HNSW", "IVF", "Product Quantization"]
+
+[[term]]
+name = "HNSW"
+aliases = ["Hierarchical Navigable Small World"]
+definition = "ANN index based on a multilayer proximity graph traversed greedily. Main parameters: M, ef_construction, and ef_search."
+see_also = ["Approximate Nearest Neighbor"]
+
+[[term]]
+name = "IVF"
+aliases = ["Inverted File Index"]
+definition = "ANN index that partitions the space with k-means into nlist cells and, at query time, scans only the nprobe closest cells."
+see_also = ["Product Quantization"]
+
+[[term]]
+name = "Product Quantization"
+aliases = ["PQ", "IVFADC"]
+definition = "Compression that splits a vector into m subvectors, each quantized against a small codebook (often 256 centroids, that is, 1 byte). Distances are approximated with precomputed tables."
+see_also = ["IVF", "DiskANN"]
+
+[[term]]
+name = "DiskANN"
+aliases = ["Vamana"]
+definition = "Graph-based ANN index stored on SSD and guided by PQ codes held in RAM, designed for corpora larger than memory."
+see_also = ["Product Quantization", "HNSW"]
+
+[[term]]
+name = "FAISS"
+aliases = []
+definition = "Meta's library for vector similarity search and clustering (flat, IVF, PQ, HNSW), on CPU and GPU. It is not a database."
+see_also = ["Approximate Nearest Neighbor"]
+
+[[term]]
+name = "Inverted index"
+aliases = ["Postings list"]
+definition = "Structure that maps each term to the list of documents that contain it, with frequencies and positions. It is the foundation of lexical retrieval."
+see_also = ["BM25"]
+
+[[term]]
+name = "TF-IDF"
+aliases = []
+definition = "Term weighting by its frequency in the document multiplied by the logarithm of its inverse document frequency. It has no saturation and no robust length normalization."
+see_also = ["BM25"]
+
+[[term]]
+name = "BM25"
+aliases = ["Okapi BM25"]
+definition = "Probabilistic lexical scoring function that combines IDF, term frequency saturation (k1), and length normalization (b, often 0.75). The reference for lexical retrieval."
+see_also = ["Inverted index", "SPLADE"]
+
+[[term]]
+name = "SPLADE"
+aliases = ["Learned sparse retrieval"]
+definition = "Model that produces sparse weights over the whole vocabulary from the MLM head of an encoder, with term expansion and sparsity regularization, and that can be queried through an inverted index."
+see_also = ["BM25"]
+
+[[term]]
+name = "Lost in the middle"
+aliases = []
+definition = "Phenomenon in which an LLM makes less use of information placed in the middle of a long context than of information at the beginning or the end."
+see_also = ["Context window"]
+
+[[term]]
+name = "Chunk"
+aliases = ["Fragment", "Segment"]
+definition = "Fragment of a document, the unit of indexing and retrieval. Its size and boundaries determine retrieval quality."
+see_also = ["Passage", "Chunking"]
+
+[[term]]
+name = "Passage"
+aliases = []
+definition = "Chunk returned by the retriever and injected into the generator's prompt."
+see_also = ["Chunk"]
+
+[[term]]
+name = "Top-k"
+aliases = []
+definition = "Number of results kept at a pipeline stage, for example 50 candidates at retrieval and then 8 after reranking."
+see_also = ["Recall@k"]
+
+[[term]]
+name = "Recall@k"
+aliases = []
+definition = "Proportion of relevant passages present among the first k results. It is the key metric of first-stage retrieval."
+see_also = ["nDCG", "MRR"]
+
+[[term]]
+name = "nDCG"
+aliases = ["Normalized Discounted Cumulative Gain"]
+definition = "Ranking metric that accumulates the graded relevance of results, weighted by a logarithmic position discount and normalized by the ideal ranking."
+see_also = ["Recall@k", "MRR"]
+
+[[term]]
+name = "MRR"
+aliases = ["Mean Reciprocal Rank"]
+definition = "Mean, over queries, of the reciprocal rank of the first relevant result."
+see_also = ["nDCG"]
+
+[[term]]
+name = "Grounding"
+aliases = []
+definition = "Property of an answer in which every claim is supported by the passages provided in the context."
+see_also = ["Citation", "Faithfulness"]
+
+[[term]]
+name = "Faithfulness"
+aliases = []
+definition = "Measure of the consistency of a generated answer with the retrieved context, independently of its truth in the world."
+see_also = ["Grounding", "Hallucination"]
+
+[[term]]
+name = "Citation"
+aliases = []
+definition = "Explicit reference from a claim in the answer to the source passage (chunk) that supports it."
+see_also = ["Grounding"]
+
+[[term]]
+name = "Pre-filtering and post-filtering"
+aliases = ["Pre-filtering", "Post-filtering", "Filtered search"]
+definition = "Strategies for applying a metadata filter (ACL, project) before, after, or during vector search. Filtering during traversal avoids both loss of connectivity and missing results."
+see_also = ["HNSW"]

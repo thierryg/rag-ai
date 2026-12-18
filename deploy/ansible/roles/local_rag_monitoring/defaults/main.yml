@@ -1,0 +1,10 @@
+---
+# local_rag_monitoring role defaults. Described in meta/argument_specs.yml.
+local_rag_monitoring_manage_packages: true
+local_rag_monitoring_manage_services: true
+# Prometheus listens on loopback only (CONTRACTS.md §4).
+local_rag_monitoring_prometheus_listen: 127.0.0.1:9090
+# Copy the Grafana provisioning files and dashboard (Grafana itself is installed separately).
+local_rag_monitoring_grafana: false
+# Copy the Grafana Alloy journald configuration to /etc/alloy/config.alloy (Alloy installed separately).
+local_rag_monitoring_alloy: false

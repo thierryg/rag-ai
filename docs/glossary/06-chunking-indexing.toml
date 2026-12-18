@@ -1,0 +1,191 @@
+[[term]]
+name = "Chunk"
+aliases = ["Passage", "Fragment"]
+definition = "Unit of text produced by chunking a document, indexed and returned to the LLM together with its metadata."
+see_also = ["Chunking"]
+
+[[term]]
+name = "Chunking"
+aliases = ["Text splitting"]
+definition = "Operation that turns a normalized document into chunks; it determines embedding precision and the quality of the context provided to the LLM."
+see_also = ["Chunk", "Overlap"]
+
+[[term]]
+name = "Fixed-size Chunking"
+aliases = ["Fixed-length chunking"]
+definition = "Splitting into windows of n tokens or characters, regardless of structure or meaning."
+see_also = ["Sliding Window"]
+
+[[term]]
+name = "Recursive Chunking"
+aliases = ["RecursiveCharacterTextSplitter"]
+definition = "Recursive splitting along an ordered list of separators, from coarsest to finest, until the maximum size is respected."
+see_also = ["Fixed-size Chunking"]
+
+[[term]]
+name = "Semantic Chunking"
+aliases = ["SemanticChunker"]
+definition = "Splitting at the points where similarity between neighboring sentences drops, to obtain topically homogeneous chunks; an engineering pattern with no identified founding publication."
+see_also = ["Chunking"]
+
+[[term]]
+name = "Structure-aware Chunking"
+aliases = ["Structural chunking", "Heading-based chunking"]
+definition = "Chunking that follows the document's headings, sections, tables, and pages, and attaches to each chunk its heading path."
+see_also = ["Docling", "Heading path"]
+
+[[term]]
+name = "Docling"
+aliases = ["DoclingDocument"]
+definition = "Document conversion toolkit that reconstructs layout, reading order, and tables, and provides hierarchical chunkers."
+see_also = ["Structure-aware Chunking"]
+
+[[term]]
+name = "AST-based Chunking"
+aliases = ["AST chunking", "Syntax-aware chunking"]
+definition = "Chunking source code along its abstract syntax tree, with one unit per function, method, or class."
+see_also = ["Tree-sitter"]
+
+[[term]]
+name = "Tree-sitter"
+aliases = []
+definition = "Multi-language incremental parser generator used to extract definitions from source code."
+see_also = ["AST-based Chunking"]
+
+[[term]]
+name = "Overlap"
+aliases = ["Chunk overlap"]
+definition = "Number of tokens repeated between two consecutive chunks so that information located at their boundary is not lost."
+see_also = ["Sliding Window"]
+
+[[term]]
+name = "Sliding Window"
+aliases = ["Sliding-window chunking"]
+definition = "Splitting into windows of size n that advance by a stride of n − o, producing overlapping chunks."
+see_also = ["Overlap"]
+
+[[term]]
+name = "Parent-Child Retrieval"
+aliases = ["Parent Document Retrieval", "Small-to-big"]
+definition = "Retrieval on small child chunks followed by returning their parent chunk to the LLM, to reconcile precision and context."
+see_also = ["Auto-Merging Retrieval", "Docstore"]
+
+[[term]]
+name = "Docstore"
+aliases = ["Document store"]
+definition = "Key-value store of the full texts (parents, hierarchy nodes) referenced by the indexed chunks."
+see_also = ["Parent-Child Retrieval"]
+
+[[term]]
+name = "Sentence-Window Retrieval"
+aliases = ["Sentence window"]
+definition = "Indexing of individual sentences and, at return time, substitution of a window of neighboring sentences stored as metadata."
+see_also = ["Parent-Child Retrieval"]
+
+[[term]]
+name = "Auto-Merging Retrieval"
+aliases = ["AutoMergingRetriever"]
+definition = "Retrieval on the leaves of a chunk hierarchy, followed by replacement with the parent when the share of its retrieved children exceeds a threshold."
+see_also = ["Hierarchical Chunking"]
+
+[[term]]
+name = "Hierarchical Chunking"
+aliases = ["Hierarchical indexing", "Collapsed tree"]
+definition = "Indexing of several levels of granularity (document, section, paragraph), optionally summarized, as in RAPTOR."
+see_also = ["RAPTOR", "Auto-Merging Retrieval"]
+
+[[term]]
+name = "RAPTOR"
+aliases = []
+definition = "Method that recursively clusters chunks by similarity and summarizes them to build a tree indexed at every level."
+see_also = ["Hierarchical Chunking"]
+
+[[term]]
+name = "Late Chunking"
+aliases = []
+definition = "Encoding of the whole document with a long-context model, followed by mean pooling of the token states over each chunk span, which yields contextualized embeddings."
+see_also = ["Mean pooling", "Contextual Retrieval"]
+
+[[term]]
+name = "Mean pooling"
+aliases = ["Average pooling"]
+definition = "Aggregation of a set of token embeddings into a single vector by arithmetic mean."
+see_also = ["Late Chunking"]
+
+[[term]]
+name = "Contextual Retrieval"
+aliases = ["Contextual Chunking", "Contextual embeddings", "Contextual BM25"]
+definition = "Technique published by Anthropic: an LLM generates for each chunk a short context that situates it within its document, prepended before dense and BM25 indexing."
+see_also = ["Prompt caching", "Late Chunking"]
+
+[[term]]
+name = "Prompt caching"
+aliases = ["Prefix caching", "Prefix cache"]
+definition = "Reuse of the computation (KV cache) of an identical prompt prefix across requests, which reduces cost and latency when the same document precedes many chunks."
+see_also = ["Contextual Retrieval"]
+
+[[term]]
+name = "Context compression"
+aliases = ["Prompt compression"]
+definition = "Reduction of the retrieved context before generation, by sentence extraction, summarization, or token pruning."
+see_also = ["RECOMP", "LongLLMLingua"]
+
+[[term]]
+name = "RECOMP"
+aliases = []
+definition = "Compression method with trained extractive and abstractive compressors, which can return an empty context when the documents do not help."
+see_also = ["Context compression"]
+
+[[term]]
+name = "LongLLMLingua"
+aliases = ["LLMLingua"]
+definition = "Question-aware prompt compression, from the document level down to the token level, based on the perplexity of a small model, with document reordering."
+see_also = ["Context compression"]
+
+[[term]]
+name = "Lost in the middle"
+aliases = []
+definition = "Phenomenon observed by Liu et al. (2023): LLMs make better use of information placed at the beginning or end of the context than in the middle."
+see_also = ["Context reordering"]
+
+[[term]]
+name = "Context reordering"
+aliases = ["LongContextReorder"]
+definition = "Placement of the most relevant passages at the ends of the prompt and the least relevant ones in the center."
+see_also = ["Lost in the middle"]
+
+[[term]]
+name = "Heading path"
+aliases = ["Breadcrumb"]
+definition = "Sequence of headings enclosing a chunk (for example Guide > Installation > GPU), stored as metadata and often prepended to the encoded text."
+see_also = ["Structure-aware Chunking"]
+
+[[term]]
+name = "Content hash"
+aliases = ["Fingerprint"]
+definition = "Cryptographic digest of the normalized text of a source or chunk, used to detect changes and avoid unnecessary re-encoding."
+see_also = ["Incremental indexing"]
+
+[[term]]
+name = "Incremental indexing"
+aliases = ["Index synchronization"]
+definition = "Index update restricted to new, modified, or deleted sources and chunks, using fingerprints and stable identifiers."
+see_also = ["Content hash", "Tombstone"]
+
+[[term]]
+name = "Tombstone"
+aliases = ["Deletion marker"]
+definition = "Deletion marker for a source or chunk, propagated to every index (vector, lexical, docstore) before purging."
+see_also = ["Incremental indexing"]
+
+[[term]]
+name = "Blue/green reindexing"
+aliases = ["Collection alias"]
+definition = "Building a new collection in parallel (for example after an embedding model change), validating it, then atomically switching an alias."
+see_also = ["Incremental indexing"]
+
+[[term]]
+name = "ACL"
+aliases = ["Access Control List"]
+definition = "List of identities or groups authorized to read a source; stored per chunk and applied as a filter during retrieval."
+see_also = ["Heading path"]

@@ -1,0 +1,209 @@
+[[term]]
+name = "STRIDE"
+aliases = []
+definition = "A threat-modeling method with six categories: spoofing, tampering, repudiation, information disclosure, denial of service, and elevation of privilege."
+see_also = ["Trust Boundary"]
+
+[[term]]
+name = "Trust Boundary"
+aliases = []
+definition = "The boundary between two zones with different trust levels; every flow that crosses it must be validated, authenticated, or labeled."
+see_also = ["STRIDE"]
+
+[[term]]
+name = "Indirect Prompt Injection"
+aliases = ["IPI"]
+definition = "An attack in which the malicious instruction is planted in data the model reads (an indexed document, a tool result) rather than in the user's request. No measure prevents it completely."
+see_also = ["Instruction Hierarchy", "Untrusted Content"]
+
+[[term]]
+name = "Untrusted Content"
+aliases = ["UNTRUSTED_NOTICE"]
+definition = "Externally sourced text injected into the context, delimited and labeled as data and never as instructions. The reference implementation flags it with a warning at the top of MCP results."
+see_also = ["Indirect Prompt Injection"]
+
+[[term]]
+name = "Instruction Hierarchy"
+aliases = []
+definition = "The principle that a model prioritizes system instructions, then user instructions, over those that appear in tool results or retrieved documents."
+see_also = ["Indirect Prompt Injection"]
+
+[[term]]
+name = "Corpus Poisoning"
+aliases = ["data poisoning"]
+definition = "Insertion into the corpus of documents designed to be retrieved for certain queries and to steer the answers. Countered by source governance and provenance tracking."
+see_also = ["Indirect Prompt Injection"]
+
+[[term]]
+name = "Path Traversal"
+aliases = ["directory traversal"]
+definition = "Use of sequences such as ../ or absolute paths to access files outside the authorized directory. Prevented by resolving the path and then checking that it stays under the root."
+see_also = ["Path Confinement"]
+
+[[term]]
+name = "Path Confinement"
+aliases = ["resolve_path"]
+definition = "A check that resolves a path (links and ..) and rejects any result outside the collection root, both at indexing time and at read time."
+see_also = ["Path Traversal", "TOCTOU"]
+
+[[term]]
+name = "TOCTOU"
+aliases = ["time of check to time of use"]
+definition = "A race between checking a resource and using it, during which an attacker can replace it, for example with a symbolic link."
+see_also = ["Path Confinement"]
+
+[[term]]
+name = "Decompression Bomb"
+aliases = ["zip bomb"]
+definition = "A small archive that decompresses to a huge volume or contains nested archives, in order to exhaust disk, memory, or CPU."
+see_also = ["Parser Sandboxing"]
+
+[[term]]
+name = "Parser Sandboxing"
+aliases = ["parser sandbox", "bubblewrap", "nsjail"]
+definition = "Running document parsers in a process isolated by namespaces, a seccomp filter, and resource limits, with no network access."
+see_also = ["seccomp", "Linux Namespaces"]
+
+[[term]]
+name = "seccomp"
+aliases = ["SystemCallFilter", "secure computing mode"]
+definition = "A Linux kernel mechanism that filters a process's system calls; systemd exposes it through the SystemCallFilter directive."
+see_also = ["Parser Sandboxing"]
+
+[[term]]
+name = "Linux Namespaces"
+aliases = ["namespaces"]
+definition = "A kernel isolation mechanism that gives a process its own view of the file system, network, PIDs, or users."
+see_also = ["Parser Sandboxing"]
+
+[[term]]
+name = "Retrieval-Time ACL"
+aliases = ["ACL filtering", "permission-aware retrieval"]
+definition = "Enforcing access rights as a filter inside the lexical and vector index query, so that forbidden passages do not take part in the ranking."
+see_also = ["Tenant Isolation"]
+
+[[term]]
+name = "Tenant Isolation"
+aliases = ["multi-tenancy", "per-tenant collection"]
+definition = "Physical separation of indexes or collections by user population, so that a filter bug cannot cross the boundaries."
+see_also = ["Retrieval-Time ACL"]
+
+[[term]]
+name = "Embedding Inversion"
+aliases = ["inversion attack"]
+definition = "An attack that aims to reconstruct all or part of the original text from its vectors. It is why a vector index must be protected like the corpus itself."
+see_also = ["Encryption at Rest"]
+
+[[term]]
+name = "Encryption at Rest"
+aliases = ["LUKS"]
+definition = "Encryption of the volumes that hold indexes, caches, and traces, to protect the data if the storage medium is stolen or reused."
+see_also = ["Embedding Inversion"]
+
+[[term]]
+name = "safetensors"
+aliases = []
+definition = "A weight storage format that contains only tensors and metadata, with no code executed at load time, unlike the pickle format."
+see_also = ["pickle", "Model Supply Chain"]
+
+[[term]]
+name = "pickle"
+aliases = []
+definition = "A Python serialization format whose loading can execute arbitrary code; avoid it for models of uncontrolled origin."
+see_also = ["safetensors"]
+
+[[term]]
+name = "Model Supply Chain"
+aliases = []
+definition = "The full set of provenance, download, conversion, and deployment steps for a model, protected by revision pinning, checksums, signatures, and an SBOM."
+see_also = ["SBOM", "safetensors"]
+
+[[term]]
+name = "SBOM"
+aliases = ["Software Bill of Materials", "CycloneDX", "SPDX"]
+definition = "An inventory of a system's software components (dependencies, binaries, models) with their versions, hashes, and licenses."
+see_also = ["Model Supply Chain"]
+
+[[term]]
+name = "DNS Rebinding"
+aliases = []
+definition = "An attack in which an attacker-controlled domain resolves first to a public IP and then to 127.0.0.1, so that the victim's browser reaches a local service. Countered by validating the Host and Origin headers."
+see_also = ["Origin Validation"]
+
+[[term]]
+name = "Origin Validation"
+aliases = ["Host validation", "allowed_hosts", "allowed_origins"]
+definition = "Checking the Origin and Host headers of an HTTP request against an allowlist, as required by the MCP specification for the Streamable HTTP transport."
+see_also = ["DNS Rebinding"]
+
+[[term]]
+name = "Bearer Token"
+aliases = ["LOCAL_RAG_MCP_TOKEN"]
+definition = "A token sent in the Authorization: Bearer header; whoever holds it is authenticated. It must be compared in constant time and carried over TLS outside loopback."
+see_also = ["mTLS"]
+
+[[term]]
+name = "mTLS"
+aliases = ["mutual TLS"]
+definition = "A TLS variant in which the client also presents a certificate, which authenticates both ends of the connection."
+see_also = ["Bearer Token"]
+
+[[term]]
+name = "nftables"
+aliases = ["nft"]
+definition = "The Linux kernel packet-filtering framework; among other things, it can deny all outbound connections for a service account through meta skuid."
+see_also = ["IPAddressDeny"]
+
+[[term]]
+name = "IPAddressDeny"
+aliases = ["IPAddressAllow"]
+definition = "A systemd directive that uses eBPF to filter the IP addresses a service's processes can reach."
+see_also = ["nftables", "systemd Sandboxing"]
+
+[[term]]
+name = "systemd Sandboxing"
+aliases = ["ProtectSystem", "ProtectHome", "NoNewPrivileges", "CapabilityBoundingSet", "PrivateTmp"]
+definition = "A set of systemd unit directives that restrict a service's file system, privileges, system calls, network, and resources; it can be assessed with systemd-analyze security."
+see_also = ["seccomp", "IPAddressDeny"]
+
+[[term]]
+name = "AppArmor"
+aliases = []
+definition = "A Linux security module providing mandatory access control based on per-executable-path profiles."
+see_also = ["SELinux"]
+
+[[term]]
+name = "SELinux"
+aliases = ["Security-Enhanced Linux"]
+definition = "A Linux security module providing mandatory access control based on types and policy rules."
+see_also = ["AppArmor"]
+
+[[term]]
+name = "auditd"
+aliases = ["ausearch", "aureport"]
+definition = "The Linux audit system daemon, which logs access to watched files and system calls according to declared rules."
+see_also = ["Audit Log"]
+
+[[term]]
+name = "Audit Log"
+aliases = []
+definition = "A structured, tamper-protected log that records who queried what and which passages were returned, to counter repudiation."
+see_also = ["auditd"]
+
+[[term]]
+name = "Read-Only Tool"
+aliases = ["readOnlyHint"]
+definition = "An MCP tool with no side effects. The readOnlyHint annotation is only a hint for the client; the guarantee comes from the server code."
+see_also = ["Human Approval"]
+
+[[term]]
+name = "Human Approval"
+aliases = ["human-in-the-loop", "permission mode"]
+definition = "Explicit confirmation requested from the user before any side-effecting agent action (shell command, write, network request)."
+see_also = ["Read-Only Tool", "Indirect Prompt Injection"]
+
+[[term]]
+name = "Data Sovereignty"
+aliases = []
+definition = "Control over where and under what conditions data is processed. A local MCP server connected to a cloud client sends the retrieved excerpts to the model provider."
+see_also = ["Read-Only Tool"]

@@ -1,0 +1,38 @@
+---
+# Test inventory: disposable containers driven through the community.docker.docker
+# connection (docker CLI). Started and removed by run-docker-tests.sh. No systemd inside.
+all:
+  vars:
+    ansible_connection: community.docker.docker
+    ansible_user: root
+    local_rag_manage_services: false
+    local_rag_monitoring_manage_services: false
+    local_rag_package_wheel: "{{ lookup('ansible.builtin.env', 'LOCAL_RAG_TEST_WHEEL') }}"
+    local_rag_llm_model: qwen2.5:0.5b
+    local_rag_collections:
+      docs:
+        path: /srv/local-rag/docs
+        groups: [public]
+        include: ["**/*.md"]
+        exclude: ["**/.git/**"]
+        schedule: daily
+  children:
+    local_rag:
+      hosts:
+        lr-ans-debian12:
+          ansible_python_interpreter: /usr/bin/python3
+        lr-ans-rocky9:
+          ansible_python_interpreter: /usr/bin/python3
+          local_rag_users:
+            alice: {groups: [public, dev]}
+        lr-ans-leap156:
+          ansible_python_interpreter: /usr/bin/python3.11
+        lr-ans-arch:
+          ansible_python_interpreter: /usr/bin/python3
+          # tree-sitter-language-pack only ships manylinux_2_38 wheels: glibc >= 2.38 needed.
+          local_rag_extras: [server, mcp, code]
+          local_rag_grammars: [python]
+    local_rag_monitoring:
+      hosts:
+        lr-ans-debian12:
+        lr-ans-arch:

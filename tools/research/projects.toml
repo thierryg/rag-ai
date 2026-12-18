@@ -1,0 +1,212 @@
+# Inventory of the open-source projects surveyed in Phase 1 (state of the art).
+#
+# Each entry is checked automatically by tools/research/survey.py
+# (GitHub metadata, latest release, PyPI version). Information that cannot
+# be verified automatically (performance, internal architecture) is
+# covered in docs/research/01-STATE_OF_THE_ART.md.
+#
+# Champs :
+#   name     display name
+#   repo     owner/repo GitHub (redirects are followed and reported)
+#   pypi     nom du paquet PyPI (optionnel)
+#   note     remarque factuelle (optionnel)
+
+[[category]]
+id = "inference"
+title = "3.1 LLM Inference Engines"
+projects = [
+  { name = "Ollama", repo = "ollama/ollama" },
+  { name = "llama.cpp", repo = "ggml-org/llama.cpp" },
+  { name = "vLLM", repo = "vllm-project/vllm", pypi = "vllm" },
+  { name = "SGLang", repo = "sgl-project/sglang", pypi = "sglang" },
+  { name = "Hugging Face TGI", repo = "huggingface/text-generation-inference" },
+  { name = "LocalAI", repo = "mudler/LocalAI" },
+  { name = "MLX", repo = "ml-explore/mlx", pypi = "mlx", note = "Apple Silicon only" },
+  { name = "MLX-LM", repo = "ml-explore/mlx-lm", pypi = "mlx-lm", note = "Apple Silicon only" },
+]
+
+[[category]]
+id = "embedding-serving"
+title = "3.1b Embedding and Reranking Servers"
+projects = [
+  { name = "Text Embeddings Inference", repo = "huggingface/text-embeddings-inference" },
+  { name = "Infinity", repo = "michaelfeil/infinity", pypi = "infinity-emb" },
+  { name = "sentence-transformers", repo = "UKPLab/sentence-transformers", pypi = "sentence-transformers" },
+  { name = "FlagEmbedding (BGE)", repo = "FlagOpen/FlagEmbedding", pypi = "FlagEmbedding" },
+]
+
+[[category]]
+id = "rag-frameworks"
+title = "3.2 RAG Frameworks"
+projects = [
+  { name = "Haystack", repo = "deepset-ai/haystack", pypi = "haystack-ai" },
+  { name = "LlamaIndex", repo = "run-llama/llama_index", pypi = "llama-index-core" },
+  { name = "LangChain", repo = "langchain-ai/langchain", pypi = "langchain-core" },
+  { name = "LangGraph", repo = "langchain-ai/langgraph", pypi = "langgraph" },
+  { name = "txtai", repo = "neuml/txtai", pypi = "txtai" },
+  { name = "DSPy", repo = "stanfordnlp/dspy", pypi = "dspy" },
+  { name = "RAGFlow", repo = "infiniflow/ragflow" },
+  { name = "Kotaemon", repo = "Cinnamon/kotaemon" },
+  { name = "Dify", repo = "langgenius/dify" },
+  { name = "AnythingLLM", repo = "Mintplex-Labs/anything-llm" },
+  { name = "GraphRAG (Microsoft)", repo = "microsoft/graphrag", pypi = "graphrag", note = "includes LazyGraphRAG (FastGraphRAG)" },
+  { name = "LightRAG", repo = "HKUDS/LightRAG", pypi = "lightrag-hku" },
+  { name = "RAGatouille", repo = "AnswerDotAI/RAGatouille", pypi = "ragatouille" },
+  { name = "ColBERT", repo = "stanford-futuredata/ColBERT", pypi = "colbert-ai" },
+  { name = "ColPali", repo = "illuin-tech/colpali", pypi = "colpali-engine" },
+]
+
+[[category]]
+id = "vectordb"
+title = "3.3 Vector Databases"
+projects = [
+  { name = "Qdrant", repo = "qdrant/qdrant", pypi = "qdrant-client" },
+  { name = "Milvus", repo = "milvus-io/milvus", pypi = "pymilvus" },
+  { name = "Weaviate", repo = "weaviate/weaviate", pypi = "weaviate-client" },
+  { name = "ChromaDB", repo = "chroma-core/chroma", pypi = "chromadb" },
+  { name = "FAISS", repo = "facebookresearch/faiss", pypi = "faiss-cpu" },
+  { name = "LanceDB", repo = "lancedb/lancedb", pypi = "lancedb" },
+  { name = "pgvector", repo = "pgvector/pgvector" },
+  { name = "Vespa", repo = "vespa-engine/vespa", pypi = "pyvespa" },
+]
+
+[[category]]
+id = "fulltext"
+title = "3.4 Full-Text Search"
+projects = [
+  { name = "Elasticsearch", repo = "elastic/elasticsearch", note = "multiple licenses: AGPLv3 / SSPL / ELv2" },
+  { name = "OpenSearch", repo = "opensearch-project/OpenSearch" },
+  { name = "Apache Solr", repo = "apache/solr" },
+  { name = "Tantivy", repo = "quickwit-oss/tantivy", pypi = "tantivy" },
+  { name = "ParadeDB (pg_search, BM25 PostgreSQL)", repo = "paradedb/paradedb" },
+  { name = "Zoekt (code search)", repo = "sourcegraph/zoekt" },
+]
+
+[[category]]
+id = "graph"
+title = "3.4b Graph Databases (Knowledge Graph / Code Graph)"
+projects = [
+  { name = "Apache AGE (graphe dans PostgreSQL)", repo = "apache/age" },
+  { name = "Neo4j Community", repo = "neo4j/neo4j" },
+  { name = "Memgraph", repo = "memgraph/memgraph" },
+  { name = "Kùzu", repo = "kuzudb/kuzu", note = "project announced as archived in its README" },
+  { name = "NetworkX (in-memory)", repo = "networkx/networkx", pypi = "networkx" },
+]
+
+[[category]]
+id = "gateway"
+title = "3.1c LLM Gateways / API Gateway"
+projects = [
+  { name = "LiteLLM Proxy", repo = "BerriAI/litellm", pypi = "litellm", note = "MIT except the enterprise/ directory" },
+]
+
+[[category]]
+id = "docproc"
+title = "3.5 Document Processing"
+projects = [
+  { name = "Apache Tika", repo = "apache/tika" },
+  { name = "Docling", repo = "docling-project/docling", pypi = "docling" },
+  { name = "Unstructured", repo = "Unstructured-IO/unstructured", pypi = "unstructured" },
+  { name = "Marker", repo = "datalab-to/marker", pypi = "marker-pdf" },
+  { name = "PyMuPDF", repo = "pymupdf/PyMuPDF", pypi = "PyMuPDF" },
+  { name = "pdfplumber", repo = "jsvine/pdfplumber", pypi = "pdfplumber" },
+  { name = "Apache POI", repo = "apache/poi" },
+  { name = "Pandoc", repo = "jgm/pandoc" },
+  { name = "LibreOffice (core, miroir)", repo = "LibreOffice/core" },
+  { name = "Tesseract OCR", repo = "tesseract-ocr/tesseract" },
+  { name = "PaddleOCR", repo = "PaddlePaddle/PaddleOCR", pypi = "paddleocr" },
+  { name = "Surya OCR", repo = "datalab-to/surya", pypi = "surya-ocr" },
+  { name = "whisper.cpp (audio)", repo = "ggml-org/whisper.cpp" },
+  { name = "faster-whisper (audio)", repo = "SYSTRAN/faster-whisper", pypi = "faster-whisper" },
+]
+
+[[category]]
+id = "code"
+title = "3.6 Code Intelligence"
+projects = [
+  { name = "Tree-sitter", repo = "tree-sitter/tree-sitter", pypi = "tree-sitter" },
+  { name = "tree-sitter-language-pack", repo = "Goldziher/tree-sitter-language-pack", pypi = "tree-sitter-language-pack" },
+  { name = "Universal Ctags", repo = "universal-ctags/ctags" },
+  { name = "SCIP", repo = "sourcegraph/scip" },
+  { name = "LSIF (lsif-node)", repo = "microsoft/lsif-node" },
+  { name = "Sourcegraph (snapshot public)", repo = "sourcegraph/sourcegraph-public-snapshot", note = "frozen public repository; code went private in 2024" },
+  { name = "stack-graphs", repo = "github/stack-graphs" },
+  { name = "Semgrep", repo = "semgrep/semgrep", pypi = "semgrep" },
+  { name = "Joern", repo = "joernio/joern" },
+  { name = "CodeQL (queries, MIT)", repo = "github/codeql", note = "the CLI/engine is proprietary" },
+  { name = "CodeQL CLI binaries", repo = "github/codeql-cli-binaries", note = "GitHub CodeQL Terms license, not OSI-approved" },
+  { name = "clangd", repo = "clangd/clangd" },
+  { name = "rust-analyzer", repo = "rust-lang/rust-analyzer" },
+  { name = "gopls (golang/tools)", repo = "golang/tools" },
+  { name = "Pyright", repo = "microsoft/pyright", pypi = "pyright" },
+  { name = "Jedi", repo = "davidhalter/jedi", pypi = "jedi" },
+]
+
+[[category]]
+id = "observability"
+title = "3.7 Observability"
+projects = [
+  { name = "Prometheus", repo = "prometheus/prometheus" },
+  { name = "Grafana", repo = "grafana/grafana" },
+  { name = "Node Exporter", repo = "prometheus/node_exporter" },
+  { name = "cAdvisor", repo = "google/cadvisor" },
+  { name = "NVIDIA DCGM Exporter", repo = "NVIDIA/dcgm-exporter" },
+  { name = "AMD Device Metrics Exporter", repo = "ROCm/device-metrics-exporter" },
+  { name = "Intel XPU Manager", repo = "intel/xpumanager" },
+  { name = "OpenTelemetry Collector", repo = "open-telemetry/opentelemetry-collector" },
+  { name = "OpenTelemetry Python", repo = "open-telemetry/opentelemetry-python", pypi = "opentelemetry-sdk" },
+  { name = "Loki", repo = "grafana/loki", note = "contains Promtail" },
+  { name = "Grafana Alloy", repo = "grafana/alloy", note = "designated successor to Promtail" },
+  { name = "VictoriaMetrics", repo = "VictoriaMetrics/VictoriaMetrics" },
+  { name = "Netdata", repo = "netdata/netdata" },
+  { name = "Glances", repo = "nicolargo/glances", pypi = "glances" },
+  { name = "btop", repo = "aristocratos/btop" },
+  { name = "nvtop", repo = "Syllo/nvtop" },
+  { name = "iotop-c", repo = "Tomas-M/iotop" },
+  { name = "sysstat", repo = "sysstat/sysstat" },
+  { name = "PCP (Performance Co-Pilot)", repo = "performancecopilot/pcp" },
+  { name = "smartctl_exporter (SMART/NVMe)", repo = "prometheus-community/smartctl_exporter" },
+  { name = "prometheus_client (Python)", repo = "prometheus/client_python", pypi = "prometheus-client" },
+]
+
+[[category]]
+id = "evaluation"
+title = "16.4 RAG Evaluation (preparation)"
+projects = [
+  { name = "RAGAS", repo = "explodinggradients/ragas", pypi = "ragas" },
+  { name = "DeepEval", repo = "confident-ai/deepeval", pypi = "deepeval" },
+  { name = "TruLens", repo = "truera/trulens", pypi = "trulens" },
+  { name = "Arize Phoenix", repo = "Arize-ai/phoenix", pypi = "arize-phoenix" },
+  { name = "BEIR", repo = "beir-cellar/beir", pypi = "beir" },
+  { name = "MTEB", repo = "embeddings-benchmark/mteb", pypi = "mteb" },
+]
+
+[[category]]
+id = "clients"
+title = "14 CLI Clients / Coding Assistants and MCP (preparation)"
+projects = [
+  { name = "MCP specification", repo = "modelcontextprotocol/modelcontextprotocol" },
+  { name = "MCP Python SDK", repo = "modelcontextprotocol/python-sdk", pypi = "mcp" },
+  { name = "OpenCode", repo = "sst/opencode" },
+  { name = "Claude Code", repo = "anthropics/claude-code", note = "public repository (issues/changelog); the binary is not open source" },
+  { name = "Aider", repo = "Aider-AI/aider", pypi = "aider-chat" },
+  { name = "Continue", repo = "continuedev/continue" },
+  { name = "Cline", repo = "cline/cline" },
+  { name = "Roo Code", repo = "RooCodeInc/Roo-Code" },
+  { name = "OpenHands", repo = "All-Hands-AI/OpenHands" },
+  { name = "Goose", repo = "block/goose" },
+  { name = "Zed", repo = "zed-industries/zed" },
+]
+
+[[category]]
+id = "tooling"
+title = "Tooling (CLI, documentation)"
+projects = [
+  { name = "Typer", repo = "fastapi/typer", pypi = "typer" },
+  { name = "Rich", repo = "Textualize/rich", pypi = "rich" },
+  { name = "Textual", repo = "Textualize/textual", pypi = "textual" },
+  { name = "Click", repo = "pallets/click", pypi = "click" },
+  { name = "FastAPI", repo = "fastapi/fastapi", pypi = "fastapi" },
+  { name = "WeasyPrint", repo = "Kozea/WeasyPrint", pypi = "weasyprint" },
+  { name = "mermaid-cli", repo = "mermaid-js/mermaid-cli" },
+]

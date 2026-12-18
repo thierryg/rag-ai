@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.tmp
+dist/
+build/
+.env
+clients/generated/
+.tools/
+*.bak-*
+
+# Real Ansible inventories and vaults
+deploy/ansible/inventory/hosts.yml
+deploy/ansible/group_vars/*/vault.yml

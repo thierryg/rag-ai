@@ -1,0 +1,5 @@
+# Aider does not support MCP: only the local LLM is configured.
+model: openai/qwen3-coder
+openai-api-base: http://127.0.0.1:11434/v1
+openai-api-key: local
+analytics-disable: true

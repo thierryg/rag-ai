@@ -1,0 +1,44 @@
+---
+# Internal variables (not meant to be overridden). Locations: CONTRACTS.md §1.
+local_rag_user: local-rag
+local_rag_prefix: /opt/local-rag
+local_rag_venv: /opt/local-rag/.venv
+local_rag_conf_dir: /etc/local-rag
+local_rag_data_dir: /var/lib/local-rag
+local_rag_unit_dir: /etc/systemd/system
+local_rag_nologin: /usr/sbin/nologin
+local_rag_secret_names: [LOCAL_RAG_API_TOKEN, LOCAL_RAG_ADMIN_TOKEN, LOCAL_RAG_MCP_TOKEN]
+
+# Files shipped in the repository next to this role (deploy/systemd, deploy/backup).
+local_rag_units_src_dir: "{{ role_path }}/../../../systemd/system"
+local_rag_backup_script_src: "{{ role_path }}/../../../backup/local-rag-backup"
+
+local_rag_python_bin: "{{ local_rag_python if (local_rag_python | length > 0) else local_rag_os_python }}"
+local_rag_all_extras: "{{ ('all' in local_rag_extras) | ternary(['server', 'mcp', 'code'], local_rag_extras) }}"
+local_rag_pip_name: >-
+  local-rag-platform{{ ('[' ~ (local_rag_extras | join(',')) ~ ']') if (local_rag_extras | length > 0) else '' }}
+local_rag_package_version: >-
+  {{ (local_rag_package_wheel | basename | regex_search('^local_rag_platform-([^-]+)-', '\1') or ['']) | first }}
+local_rag_pip_spec: >-
+  {{ local_rag_pip_name | trim }}{{ ('==' ~ (local_rag_package_version | trim)) if (local_rag_package_version | trim | length > 0) else '' }}
+local_rag_pip_extra_args: >-
+  {{ ('--no-index --find-links ' ~ local_rag_prefix ~ '/wheelhouse') if (local_rag_wheelhouse | length > 0)
+     else ('--find-links ' ~ local_rag_prefix ~ '/dist') }}
+
+local_rag_secret_script: |
+  import os, secrets, sys
+  path, names = sys.argv[1], sys.argv[2:]
+  fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+  with os.fdopen(fd, "w") as f:
+      for name in names:
+          f.write(f"{name}={secrets.token_urlsafe(32)}\n")
+
+local_rag_units: >-
+  {{ ['local-rag-index.service', 'local-rag-index.timer', 'local-rag-backup.service', 'local-rag-backup.timer']
+     + (('server' in local_rag_all_extras) | ternary(['local-rag-api.service'], []))
+     + (('mcp' in local_rag_all_extras) | ternary(['local-rag-mcp.service'], [])) }}
+local_rag_enabled_units: >-
+  {{ (local_rag_index_timer_enabled | ternary(['local-rag-index.timer'], []))
+     + (local_rag_backup_timer_enabled | ternary(['local-rag-backup.timer'], []))
+     + (('server' in local_rag_all_extras) | ternary(['local-rag-api.service'], []))
+     + (('mcp' in local_rag_all_extras) | ternary(['local-rag-mcp.service'], [])) }}

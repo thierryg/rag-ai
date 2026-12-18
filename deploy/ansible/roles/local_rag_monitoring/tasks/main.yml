@@ -1,0 +1,104 @@
+---
+- name: Load per-distribution variables
+  ansible.builtin.include_vars: "{{ lookup('ansible.builtin.first_found', local_rag_monitoring_vars_files) }}"
+  vars:
+    local_rag_monitoring_vars_files:
+      files:
+        - "{{ ansible_facts['distribution'] }}.yml"
+        - "{{ ansible_facts['os_family'] }}.yml"
+        - default.yml
+      paths:
+        - "{{ role_path }}/vars"
+
+- name: Refresh the apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when:
+    - local_rag_monitoring_manage_packages | bool
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Install Prometheus and node_exporter
+  ansible.builtin.package:
+    name: "{{ local_rag_monitoring_packages }}"
+    state: present
+  when:
+    - local_rag_monitoring_manage_packages | bool
+    - local_rag_monitoring_packages | length > 0
+
+- name: Look for promtool
+  ansible.builtin.stat:
+    path: "{{ local_rag_monitoring_promtool }}"
+  register: local_rag_monitoring_promtool_stat
+
+- name: Create the rules directory
+  ansible.builtin.file:
+    path: /etc/prometheus/rules
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the local-rag alerting and recording rules
+  ansible.builtin.copy:
+    src: "{{ local_rag_monitoring_src_dir }}/rules/local-rag.rules.yml"
+    dest: /etc/prometheus/rules/local-rag.rules.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "{{ local_rag_monitoring_promtool_stat.stat.exists | ternary(local_rag_monitoring_promtool ~ ' check rules %s', omit) }}"
+  notify: Restart prometheus
+
+- name: Install prometheus.yml
+  ansible.builtin.copy:
+    src: "{{ local_rag_monitoring_src_dir }}/prometheus.yml"
+    dest: /etc/prometheus/prometheus.yml
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+    validate: "{{ local_rag_monitoring_promtool_stat.stat.exists | ternary(local_rag_monitoring_promtool ~ ' check config %s', omit) }}"
+  notify: Restart prometheus
+
+- name: Restrict Prometheus to loopback
+  ansible.builtin.lineinfile:
+    path: "{{ local_rag_monitoring_args_file }}"
+    regexp: "^{{ local_rag_monitoring_args_var }}="
+    line: '{{ local_rag_monitoring_args_var }}="--web.listen-address={{ local_rag_monitoring_prometheus_listen }}"'
+    create: false
+  when: local_rag_monitoring_args_file | length > 0
+  notify: Restart prometheus
+
+- name: Install Grafana provisioning and dashboard
+  ansible.builtin.copy:
+    src: "{{ local_rag_monitoring_src_dir }}/{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  loop:
+    - {src: grafana/provisioning/datasources/local-rag.yml, dest: /etc/grafana/provisioning/datasources/local-rag.yml}
+    - {src: grafana/provisioning/dashboards/local-rag.yml, dest: /etc/grafana/provisioning/dashboards/local-rag.yml}
+    - {src: grafana/dashboards/local-rag.json, dest: /var/lib/grafana/dashboards/local-rag/local-rag.json}
+  loop_control:
+    label: "{{ item.dest }}"
+  when: local_rag_monitoring_grafana | bool
+
+- name: Install the Grafana Alloy journald configuration
+  ansible.builtin.copy:
+    src: "{{ local_rag_monitoring_src_dir }}/alloy/config.alloy"
+    dest: /etc/alloy/config.alloy
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  when: local_rag_monitoring_alloy | bool
+
+- name: Enable and start Prometheus and node_exporter
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: "{{ local_rag_monitoring_services }}"
+  when: local_rag_monitoring_manage_services | bool

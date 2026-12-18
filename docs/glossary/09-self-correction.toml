@@ -1,0 +1,155 @@
+[[term]]
+name = "Corrective Retrieval-Augmented Generation"
+aliases = ["CRAG", "Corrective RAG"]
+definition = "A method that inserts a lightweight relevance evaluator between the retriever and the generator and triggers one of three actions (Correct, Incorrect, Ambiguous) based on the scores of the retrieved documents."
+see_also = ["Retrieval Evaluator", "Decompose-then-Recompose"]
+
+[[term]]
+name = "Retrieval Evaluator"
+aliases = ["relevance evaluator", "lightweight evaluator"]
+definition = "A small model fine-tuned to score the relevance of a (question, passage) pair. In CRAG, it decides which corrective action to apply."
+see_also = ["Corrective Retrieval-Augmented Generation"]
+
+[[term]]
+name = "Decompose-then-Recompose"
+aliases = ["knowledge refinement"]
+definition = "The CRAG procedure that splits documents into knowledge strips, filters out irrelevant strips with the evaluator, and then recomposes the remaining strips."
+see_also = ["Knowledge Strip", "Corrective Retrieval-Augmented Generation"]
+
+[[term]]
+name = "Knowledge Strip"
+aliases = []
+definition = "A fragment of a few sentences produced by splitting a document in CRAG. It is the unit that the evaluator scores and filters."
+see_also = ["Decompose-then-Recompose"]
+
+[[term]]
+name = "Abstention"
+aliases = ["I don't know", "unknown answer"]
+definition = "An explicit refusal to answer when the available sources do not support an answer. On a local platform, abstention replaces CRAG's web fallback."
+see_also = ["Chain-of-Note", "Corrective Retrieval-Augmented Generation"]
+
+[[term]]
+name = "Self-RAG"
+aliases = ["Self-Reflective Retrieval-Augmented Generation"]
+definition = "A framework in which a single model, trained to generate reflection tokens, decides when to retrieve, judges the relevance of passages, and checks the support for its own generation."
+see_also = ["Reflection Token", "Segment-level Beam Search"]
+
+[[term]]
+name = "Reflection Token"
+aliases = ["Retrieve", "IsRel", "IsSup", "IsUse"]
+definition = "A special token added to the vocabulary in Self-RAG to express a decision or a critique: Retrieve (whether to retrieve), IsRel (relevance), IsSup (support), and IsUse (usefulness)."
+see_also = ["Self-RAG"]
+
+[[term]]
+name = "Critic Model"
+aliases = ["critic"]
+definition = "A model fine-tuned by distilling the annotations of a powerful LLM. In Self-RAG, it inserts reflection tokens offline into the generator's training corpus."
+see_also = ["Self-RAG", "Reflection Token"]
+
+[[term]]
+name = "Segment-level Beam Search"
+aliases = ["segment-level beam decoding"]
+definition = "Self-RAG decoding that generates several candidate segments, one per passage, and keeps the best ones according to a combination of their likelihood and the weighted probabilities of the critique tokens."
+see_also = ["Self-RAG"]
+
+[[term]]
+name = "Adaptive-RAG"
+aliases = ["complexity-based routing"]
+definition = "A strategy that uses a small question-complexity classifier to choose among no retrieval, single-step retrieval, and iterative multi-step retrieval."
+see_also = ["Query Complexity Classifier", "Multi-hop RAG"]
+
+[[term]]
+name = "Query Complexity Classifier"
+aliases = ["complexity classifier"]
+definition = "A small language model that predicts the complexity class of a question (A, B, or C in Adaptive-RAG). It is trained on automatically produced labels."
+see_also = ["Adaptive-RAG"]
+
+[[term]]
+name = "FLARE"
+aliases = ["Forward-Looking Active REtrieval", "Active RAG"]
+definition = "A method that tentatively generates the next sentence and triggers retrieval when that sentence contains low-probability tokens, before regenerating it."
+see_also = ["Active Retrieval", "Masked Query"]
+
+[[term]]
+name = "Active Retrieval"
+aliases = ["dynamic retrieval"]
+definition = "A family of methods in which retrieval is triggered during generation, when the model needs it, rather than once at the start."
+see_also = ["FLARE", "DRAGIN"]
+
+[[term]]
+name = "Masked Query"
+aliases = ["implicit query"]
+definition = "A FLARE variant that removes low-confidence tokens from the tentative sentence before using it as a query, to avoid searching with potentially wrong information."
+see_also = ["FLARE"]
+
+[[term]]
+name = "DRAGIN"
+aliases = ["Dynamic Retrieval Augmented Generation based on Information Needs"]
+definition = "A dynamic retrieval method that detects information needs from token entropy, attention, and semantic importance (RIND), and formulates the query through self-attention over the entire context (QFS)."
+see_also = ["RIND", "Active Retrieval"]
+
+[[term]]
+name = "RIND"
+aliases = ["Real-time Information Needs Detection"]
+definition = "The DRAGIN component that decides whether to trigger retrieval by combining a token's uncertainty, its influence on subsequent tokens, and its semantic significance."
+see_also = ["DRAGIN", "QFS"]
+
+[[term]]
+name = "QFS"
+aliases = ["Query Formulation based on Self-attention"]
+definition = "The DRAGIN component that builds the query from the context tokens that receive the most attention from the triggering token."
+see_also = ["DRAGIN", "RIND"]
+
+[[term]]
+name = "Speculative RAG"
+aliases = []
+definition = "A method in which a small specialized model writes several drafts in parallel, each from a subset of documents, and a large generalist model then scores them and picks the best one."
+see_also = ["Drafter", "Verifier"]
+
+[[term]]
+name = "Drafter"
+aliases = ["RAG drafter", "drafter model"]
+definition = "A small fine-tuned model that, in Speculative RAG, produces an answer draft and its rationale from a subset of documents."
+see_also = ["Speculative RAG", "Verifier"]
+
+[[term]]
+name = "Verifier"
+aliases = ["verifier model"]
+definition = "A model that assesses the quality of, or the support for, an answer. In Speculative RAG, it is a large generalist model, not fine-tuned, that scores the drafts."
+see_also = ["Speculative RAG", "Confidence-based Retrieval"]
+
+[[term]]
+name = "Confidence-based Retrieval"
+aliases = ["confidence-conditioned retrieval"]
+definition = "An engineering pattern, with no single founding publication, that conditions retrieval or its repetition on a confidence signal: token probabilities, self-consistency, or a verifier's verdict."
+see_also = ["Self-Consistency", "Verifier"]
+
+[[term]]
+name = "Self-Consistency"
+aliases = []
+definition = "Confidence estimation based on the agreement among several answers sampled with a nonzero temperature. Low agreement signals uncertainty."
+see_also = ["Confidence-based Retrieval"]
+
+[[term]]
+name = "Log-probabilities"
+aliases = ["logprobs", "token log-probabilities"]
+definition = "Logarithms of the probabilities the model assigns to generated tokens. Many inference servers expose them as an option; FLARE and confidence-based RAG use them as a signal."
+see_also = ["FLARE", "Confidence-based Retrieval"]
+
+[[term]]
+name = "Chain-of-Note"
+aliases = ["CoN"]
+definition = "A method in which the model writes one reading note per retrieved document, assessing its relevance, before answering from these notes or declaring the answer unknown."
+see_also = ["Abstention"]
+
+[[term]]
+name = "Hallucination"
+aliases = ["sourced hallucination"]
+definition = "Production of a claim that is false or not supported by the sources. In RAG, a failed retrieval can produce a hallucination presented as sourced."
+see_also = ["Corrective Retrieval-Augmented Generation", "Self-RAG"]
+
+[[term]]
+name = "Calibration"
+aliases = []
+definition = "The match between the confidence a model expresses and its actual accuracy rate. The thresholds of self-correcting methods must be calibrated for each model and each quantization level."
+see_also = ["Confidence-based Retrieval"]
