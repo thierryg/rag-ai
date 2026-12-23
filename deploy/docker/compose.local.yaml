@@ -1,0 +1,30 @@
+# Local test stack: natural-language search on YOUR documents and source code.
+# Use it through deploy/docker/rag-local.sh, which prepares the variables below:
+#
+#   deploy/docker/rag-local.sh up --docs ~/notes --code ~/src/project
+#   deploy/docker/rag-local.sh test
+#
+# Differences with compose.yaml alone:
+#   * two collections, "docs" (/sources/docs) and "code" (/sources/code), see config.local.toml;
+#   * the configuration, the secrets and (when needed) a copy of the sources live in a local
+#     runtime directory (RAG_RUNTIME, default ~/.local/state/local-rag-compose): the Docker
+#     daemon runs as root and cannot read a FUSE mount (sshfs, rclone...) without allow_other;
+#   * its own index volume (rag-data-local): the default stack's index registers "docs" at
+#     /sources and would refuse the new layout. The Ollama models volume is shared.
+# Every published port stays on 127.0.0.1 (inherited from compose.yaml).
+services:
+  local-rag:
+    volumes:
+      - rag-data-local:/var/lib/local-rag
+      - ${RAG_RUNTIME:?use deploy/docker/rag-local.sh}/config.toml:/etc/local-rag/config.toml:ro
+      - ${RAG_RUNTIME:?use deploy/docker/rag-local.sh}/sources:/sources:ro
+      - ${RAG_DOCS_DIR:?use deploy/docker/rag-local.sh}:/sources/docs:ro
+      - ${RAG_CODE_DIR:?use deploy/docker/rag-local.sh}:/sources/code:ro
+
+secrets:
+  api_token:   {file: "${RAG_RUNTIME:?use deploy/docker/rag-local.sh}/secrets/api.token"}
+  admin_token: {file: "${RAG_RUNTIME:?use deploy/docker/rag-local.sh}/secrets/admin.token"}
+  mcp_token:   {file: "${RAG_RUNTIME:?use deploy/docker/rag-local.sh}/secrets/mcp.token"}
+
+volumes:
+  rag-data-local:

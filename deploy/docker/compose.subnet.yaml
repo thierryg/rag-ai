@@ -1,0 +1,10 @@
+# Fixed subnet for the compose network. Use it when `docker compose up` fails with
+# "could not find an available, non-overlapping IPv4 address pool" (the daemon's
+# default-address-pools are exhausted or overlap docker0, see /etc/docker/daemon.json).
+#   RAG_SUBNET=10.89.0.0/24 docker compose -f compose.yaml -f deploy/docker/compose.subnet.yaml up -d
+# Pick a range that `ip route` does not already list (VPNs, libvirt, other bridges).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${RAG_SUBNET:-10.89.0.0/24}

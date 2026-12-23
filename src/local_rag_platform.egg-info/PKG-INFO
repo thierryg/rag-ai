@@ -86,3 +86,17 @@ python3 -m unittest discover -s tests/unit -v                    # stdlib-only u
 - `/v1/chat/completions` for most clients;
 - `/v1/responses` for Codex CLI;
 - `/v1/messages` for Claude Code.
+
+## Project status
+
+| Phase | Status |
+|---|---|
+| 1. Research and state of the art | Done; [`docs/research/`](docs/research/) |
+| 2. Target architecture and ADRs | Done; chapter "Target Platform Architecture and Decisions", [`docs/architecture/CONTRACTS.md`](docs/architecture/CONTRACTS.md) |
+| 3. Scientific documentation (RAG families) | Done; 23 chapters in US English, to be reviewed |
+| 4. Development | Hybrid engine (BM25 + vectors + RRF, optional reranking, AST code chunking, collection ACLs), MCP server, HTTP API, web chat, admin UI, model catalog, hardware diagnostics |
+| 5. Tests | Unit, integration (real MCP server, real Ollama), retrieval evaluation (27 questions), container-based installer and Ansible runs |
+| 6. Final documentation and PDF | Build toolchain operational |
+| 7. Industrial validation | Not started: load tests, multi-user identity (OIDC), full monitoring stack end to end |
+
+Known limitations are listed at the end of each implementation chapter.

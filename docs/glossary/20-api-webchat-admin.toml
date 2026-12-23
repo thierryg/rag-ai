@@ -138,3 +138,83 @@ see_also = ["Server-Sent Events"]
 name = "Reverse proxy"
 definition = "Front server such as Caddy or nginx that terminates TLS and forwards requests to local-rag. It adds X-Forwarded-For, which local-rag treats as a non-loopback request."
 see_also = ["Origin header"]
+
+[[term]]
+name = "Managed sources file"
+aliases = ["sources.toml", "paths.sources_file"]
+definition = "TOML file, next to the index by default, that holds the sources created from the admin UI or API. It is written atomically and reloaded by the server and the watcher without a restart; config.toml is never modified."
+see_also = ["Runtime-managed source", "Read-only source"]
+
+[[term]]
+name = "Runtime-managed source"
+aliases = ["managed_by = admin"]
+definition = "Source defined through the admin UI or API and stored in the managed sources file. It can be edited, reindexed and removed at run time."
+see_also = ["Managed sources file", "Read-only source"]
+
+[[term]]
+name = "Read-only source"
+aliases = ["managed_by = config"]
+definition = "Source declared in config.toml. The admin UI shows it with a lock badge and the API refuses to change or remove it (HTTP 409 source_read_only)."
+see_also = ["Runtime-managed source"]
+
+[[term]]
+name = "Path check"
+aliases = ["check-path"]
+definition = "Dry run of a source path (POST /api/v1/admin/sources/check-path): policy validation, visibility for the service account, a bounded file count and, when needed, a sandbox hint. Nothing is written."
+see_also = ["Sandbox hint", "Source policy"]
+
+[[term]]
+name = "Source policy"
+aliases = ["source_roots", "denied_source_paths"]
+definition = "Rules that limit which directories can be indexed: security.source_roots (allowed roots, empty means any readable directory) and security.denied_source_paths, plus the index directory itself."
+see_also = ["Path check"]
+
+[[term]]
+name = "Sandbox hint"
+definition = "Part of a path check response for a home directory that the systemd sandbox hides from the service: a drop-in with BindReadOnlyPaths for the local-rag units and setfacl commands. The administrator applies it; the server never does."
+see_also = ["Path check", "BindReadOnlyPaths"]
+
+[[term]]
+name = "BindReadOnlyPaths"
+definition = "systemd directive that mounts a host path read-only inside a unit's namespace. With ProtectHome=tmpfs it exposes one directory of /home to the service while hiding the rest."
+see_also = ["Sandbox hint"]
+
+[[term]]
+name = "Purge confirmation"
+definition = "Safety rule for deleting the indexed content of a source: the UI requires typing the source name, and the API requires ?purge_index=1 with the body {\"confirm\": \"<name>\"}, otherwise HTTP 400 confirmation_required."
+see_also = ["Runtime-managed source"]
+
+[[term]]
+name = "Admin shell"
+definition = "Full-screen layout of the admin UI: notification bar at the top, dock of app launchers, a workspace with one or two tabbed panes, and a status bar at the bottom."
+see_also = ["Dock", "Status bar", "Notification center"]
+
+[[term]]
+name = "Dock"
+definition = "Launcher of the admin shell apps: a left rail on desktops and tablets, a bottom bar on phones. Alt+1 to Alt+9 open the apps."
+see_also = ["Admin shell"]
+
+[[term]]
+name = "Status bar"
+definition = "Bottom bar of the admin shell that summarizes the API, LLM, embeddings, reranker, watcher, index, jobs and event-stream state; each item opens the related app."
+see_also = ["Admin shell"]
+
+[[term]]
+name = "Notification center"
+definition = "Slide-in panel of the admin shell that lists the admin events received over SSE, with an unread count on the bell, mark as read and clear. Its state is kept in sessionStorage."
+see_also = ["Event bus", "Last-Event-ID"]
+
+[[term]]
+name = "Event bus"
+definition = "In-memory ring buffer of the last 200 admin notifications in the server, with an increasing id per event and throttling of repeated errors. GET /api/v1/admin/events streams it."
+see_also = ["Last-Event-ID", "Notification center"]
+
+[[term]]
+name = "Last-Event-ID"
+definition = "SSE request header that carries the id of the last event a client received, so the server resends only newer events after a reconnection."
+see_also = ["Server-Sent Events", "Event bus"]
+
+[[term]]
+name = "Sparkline"
+definition = "Small inline chart without axes that shows a trend. The admin dashboard draws them as inline SVG from samples taken every 5 s since the page was loaded."
+see_also = ["Admin shell"]

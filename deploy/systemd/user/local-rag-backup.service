@@ -27,6 +27,9 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
+# User managers cannot apply the kernel and clock protections below without a
+# user namespace (systemd 249: exit 218/CAPABILITIES); PrivateUsers=yes provides one.
+PrivateUsers=yes
 ProtectClock=yes
 ProtectHostname=yes
 RestrictNamespaces=yes

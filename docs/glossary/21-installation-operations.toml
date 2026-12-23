@@ -177,3 +177,63 @@ name = "Tree-sitter grammar"
 aliases = ["grammar"]
 definition = "Compiled parser for one programming language used by the AST code chunker. local-rag never downloads grammars at run time; an explicit opt-in step downloads them once at install time."
 see_also = ["Extra"]
+
+[[term]]
+name = "inotify"
+aliases = ["inotify watch", "inotify_add_watch"]
+definition = "Linux kernel interface that reports file-system events (create, modify, move, delete) on watched files and directories. A watch covers one directory, not its subdirectories, so a recursive watcher adds one watch per directory. Remote changes on network filesystems produce no event."
+see_also = ["max_user_watches", "Poll fallback", "File watcher"]
+
+[[term]]
+name = "max_user_watches"
+aliases = ["fs.inotify.max_user_watches"]
+definition = "Kernel limit on the number of inotify watches per real user ID, in /proc/sys/fs/inotify/max_user_watches. Since Linux 5.11 its default allows about 1% of low memory, within [8192, 1048576]; a sysctl.d file can raise it."
+see_also = ["inotify", "sysctl.d"]
+
+[[term]]
+name = "sysctl.d"
+aliases = ["sysctl", "/etc/sysctl.d"]
+definition = "Directory of files that set kernel parameters at boot; sysctl --load applies one file immediately. The local_rag Ansible role writes 90-local-rag-inotify.conf only when local_rag_inotify_max_user_watches is set."
+see_also = ["max_user_watches"]
+
+[[term]]
+name = "File watcher"
+aliases = ["local-rag watch", "local-rag-watch.service", "watcher"]
+definition = "local-rag process that watches the collections with inotify, or by polling, and reindexes only the changed paths in near real time. It runs as a Type=notify systemd service and writes its state to watch-status.json."
+see_also = ["inotify", "sd_notify", "Watchdog", "Watcher status file"]
+
+[[term]]
+name = "Watcher status file"
+aliases = ["watch-status.json"]
+definition = "JSON file rewritten atomically by the file watcher every watch.heartbeat_s, with its heartbeat, inotify usage, and per-collection mode, backlog, and last result. The API serves it and derives the local_rag_watch_* metrics from it."
+see_also = ["File watcher"]
+
+[[term]]
+name = "sd_notify"
+aliases = ["Type=notify", "READY=1", "NOTIFY_SOCKET"]
+definition = "Protocol through which a service sends state messages such as READY=1, STATUS=, WATCHDOG=1, and STOPPING=1 to systemd over the datagram socket named in NOTIFY_SOCKET. With Type=notify, systemd considers the service started only after READY=1."
+see_also = ["Watchdog", "systemd unit"]
+
+[[term]]
+name = "Watchdog"
+aliases = ["WatchdogSec", "WATCHDOG=1", "systemd watchdog"]
+definition = "systemd supervision in which a service must send WATCHDOG=1 more often than WatchdogSec=; otherwise systemd considers it hung, kills it, and restarts it according to Restart=."
+see_also = ["sd_notify"]
+
+[[term]]
+name = "Poll fallback"
+aliases = ["polling fallback", "poll mode", "poll_fallback_s"]
+definition = "Watcher mode in which a collection is walked every watch.poll_fallback_s instead of watched with inotify. It applies to network and FUSE filesystems (NFS, CIFS/SMB, sshfs, fuse.*) and when the inotify watch limit is exhausted."
+see_also = ["inotify", "max_user_watches"]
+
+[[term]]
+name = "ProcSubset"
+aliases = ["ProcSubset=pid", "ProtectProc"]
+definition = "systemd sandboxing option; ProcSubset=pid hides every /proc entry that is not a process directory, including /proc/sys. The watcher unit omits it so that it can read fs.inotify.max_user_watches."
+see_also = ["Service hardening"]
+
+[[term]]
+name = "Portable install"
+aliases = ["install.sh --portable", "portable mode"]
+definition = "install.sh mode that puts the virtual environment, configuration, secrets, index, and a bin/local-rag wrapper in one directory, without root or systemd, and writes nothing outside it. A marker file, .local-rag-portable, identifies the directory for a later uninstall."
+see_also = ["Virtual environment", "File watcher"]

@@ -201,7 +201,7 @@ A downloaded grammar is native code loaded into the indexing process. It belongs
 | `llm_error` | LLM call failure | `model`, `kind` |
 | `truncation_suspected` | `prompt_tokens` is 2048, 4096, or 8192, or reaches `llm.context_window` | `model`, `prompt_tokens` |
 | `no_sources` | a question retrieves nothing | `question_chars` |
-| `index` | end of `index_collection` | `collection`, `seconds`, `files`, `chunks`, `ok`, `indexed`, `embedded` |
+| `index` | end of `index_collection` or `index_paths` | `collection`, `seconds`, `files`, `chunks`, `ok`, `indexed`, `deleted`, `embedded`, `trigger` (`manual`, or `watch` for the watcher; extension) |
 | `access_denied` | ACL refusal | `principal`, `collections` |
 | `rerank_error` | reranker unavailable (extension) | `model`, `kind` |
 
@@ -259,6 +259,8 @@ local-rag ask "How is the ring buffer allocated?" -c project --stream
 local-rag status                                     # schema, vectors per collection, grammars; no network call
 local-rag grammars download python c rust            # explicit network step (installation only)
 local-rag mcp                                        # MCP stdio server
+local-rag watch                                      # reindex changed files (inotify)
+local-rag up --background                            # serve + watch without systemd; local-rag down / ps
 ```
 
 *Table: CLI exit codes.*
@@ -274,6 +276,95 @@ local-rag mcp                                        # MCP stdio server
 
 The MCP tool `search_documents` accepts an optional `mode` (`bm25`, `vector`, `hybrid`, `exact`). The five tools remain read-only, and the existing MCP clients keep working.
 
+## Dynamic reindexing (inotify watcher)
+
+A scheduled `index --all` leaves new or edited files invisible until the next run. The watcher (`local_rag.watcher`, command `local-rag watch`, unit `local-rag-watch.service`) closes that gap: when a file is created, modified, moved, or deleted under a collection directory, it reindexes only the affected paths, usually within a few seconds. It also follows collections that are added, changed, or removed at run time from the admin UI, without a restart. The contract is in `docs/architecture/CONTRACTS.md` §2.1; installation and sizing are in the "Installation and operations" chapter.
+
+### Design
+
+- **Kernel interface.** The watcher calls Linux inotify directly through `ctypes`: `inotify_init1(IN_NONBLOCK | IN_CLOEXEC)`, `inotify_add_watch`, and `inotify_rm_watch`. It decodes the `struct inotify_event` records with `struct`, so there is no third-party dependency. inotify is not recursive, so the watcher adds one watch per directory and adds more as directories appear, as described in the [inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html) man page.
+- **Event mask.** For directories, the mask is `IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE | IN_CREATE | IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR | IN_DONT_FOLLOW | IN_EXCL_UNLINK`. The watcher does not use `IN_MODIFY`: a file is reindexed when its writer closes it (`IN_CLOSE_WRITE`) or when it is renamed into place (`IN_MOVED_TO`). That covers both in-place writes and atomic saves, where an editor writes a temporary file and renames it. `IN_CREATE` on a regular file is ignored because `IN_CLOSE_WRITE` follows it; it is only kept for symbolic links and hard links, which produce no close event.
+- **Editor temporary files.** Names such as `*.swp`, `*~`, `.#*`, `#*#`, `4913` (vim's write test), `*.tmp`, `*.part`, `.goutputstream-*`, and the JetBrains `___jb_tmp___` files are ignored. Their final name arrives with `IN_MOVED_TO` or `IN_CLOSE_WRITE`.
+- **Directories.** A directory that is created or moved in can arrive already populated (`mv`, `cp -r`, `git checkout`). The watcher watches the new subtree, then hands the directory itself to the indexer, which walks it. A directory that is moved out or deleted is passed as a prefix, and every indexed file under it is dropped. Excluded directories (`.git`, `node_modules`, `.venv`, `build`, `target`, and the rest of `index.DEFAULT_EXCLUDED_DIRS`) are never watched.
+- **Targeted reindexing.** `RagService.index_paths(collection, paths, *, principal)` calls `LexicalIndex.index_paths`, which applies the rules of `index_directory` to the listed paths only. Those rules are the size, mtime, and SHA-256 skip, binary detection, the size limit, `include` and `exclude`, excluded directories, and symbolic links followed only inside the root. Deleting the chunks of a modified or deleted file cascades to their vectors. New chunks are embedded afterward, as in a full run. The `index` event carries `trigger="watch"`. A unit test checks that a sequence of targeted updates leaves the index in exactly the state a fresh full run produces.
+- **Debounce and batches.** Each collection collects changed paths. It is processed once no event has arrived for `watch.debounce_s` (2 s by default), in batches of at most `watch.max_batch` paths (1,000). A path under a pending directory is dropped from the batch because the directory walk covers it. A burst of writes therefore costs one batch instead of one indexing call per write.
+- **Queue overflow.** When the kernel event queue overflows (`IN_Q_OVERFLOW`), events have been lost. Every inotify collection then gets an incremental rescan, `index_collection`, which is cheap because unchanged files are skipped on size and mtime. The watches are also resynchronized for directories created during the gap.
+- **Polling fallback.** inotify reports only changes made through the local kernel. On network and FUSE filesystems (NFS, CIFS/SMB, sshfs, `fuse.*`, 9p, virtiofs, and similar), a change made on another host is never reported. The watcher reads the filesystem type of each root from `/proc/self/mountinfo` and switches such collections to an incremental rescan every `watch.poll_fallback_s` (300 s). It uses the same fallback when the per-user watch limit is too low. Before watching, it compares the number of directories with `fs.inotify.max_user_watches`, minus the watches it already holds and a 5 % margin for other programs. When `inotify_add_watch` fails with `ENOSPC` anyway, the collection's partial watches are released.
+- **Registry changes.** The managed sources file and the configuration files are replaced by rename, so the watcher watches their directories and filters `IN_MOVED_TO` and `IN_CLOSE_WRITE` events by file name. A 2-second mtime check covers directories that do not exist yet. On a change, it calls `RagService.reload_config()` and compares the collections. A new collection gets watches and an initial incremental index. When the path, `include`, `exclude`, or `watch` changes, the collection is re-watched and rescanned. A removed collection is no longer watched, and its index content is kept: deleting it is an explicit admin action. `watch = false` on a collection, or `watch.enabled = false` globally, puts it in `disabled` mode.
+- **Failure isolation.** A collection whose root disappears (`IN_DELETE_SELF`, `IN_MOVE_SELF`, `IN_UNMOUNT`, or `ENOENT` during indexing) moves to `error` mode with `last_error`, and is set up again every `min(60 s, watch.poll_fallback_s)`. The other collections keep running. An indexing failure, for example an embedding server outage, is recorded and does not stop the loop. The lexical part is already committed, and the next batch computes the missing vectors.
+
+```mermaid
+sequenceDiagram
+    participant E as "Editor"
+    participant K as "Linux kernel (inotify)"
+    participant W as "local-rag watch"
+    participant S as "RagService"
+    participant D as "index.db (SQLite)"
+    E->>K: write .note.md.swp, rename to note.md
+    K-->>W: IN_CLOSE_WRITE .note.md.swp (ignored)
+    K-->>W: IN_MOVED_TO note.md
+    W->>W: add to pending set, restart the quiet timer
+    Note over W: no event for watch.debounce_s
+    W->>S: index_paths("docs", [note.md], principal)
+    S->>D: size, mtime, SHA-256 check, chunks, FTS5 rows
+    S->>S: embed new chunks when embeddings are enabled
+    S-->>W: IndexReport (indexed, deleted)
+    S-->>S: emit index event with trigger "watch"
+```
+*Figure: from an atomic save to a searchable file.*
+
+```mermaid
+stateDiagram-v2
+    [*] --> inotify: "root visible, local filesystem, enough watches"
+    [*] --> poll: "network or FUSE filesystem, or watch limit too low"
+    [*] --> disabled: "watch = false or watch.enabled = false"
+    [*] --> error: "root missing or unreadable"
+    inotify --> poll: "ENOSPC on a new directory"
+    inotify --> error: "root deleted, moved or unmounted"
+    poll --> error: "root missing during a rescan"
+    error --> inotify: "retry succeeds"
+    error --> poll: "retry succeeds on a network filesystem"
+    inotify --> disabled: "registry change"
+    disabled --> inotify: "registry change"
+```
+*Figure: modes of a watched collection, as reported in the status file.*
+
+### Process integration
+
+- **systemd.** The unit is `Type=notify` with `WatchdogSec=60`. The watcher sends `READY=1` once the watches are in place, so a large tree is set up before readiness and the initial rescans run afterward. It sends `STATUS=` with a one-line summary, `WATCHDOG=1` every `WATCHDOG_USEC / 2`, and `STOPPING=1`. `sd_notify` is a single `AF_UNIX` datagram to `$NOTIFY_SOCKET`; libsystemd is not needed. A keeper thread sends the watchdog ping while the event loop has turned within the watchdog period, or while an indexing call is in progress, for at most 6 hours. A long initial rescan therefore does not get the service killed, but a stuck loop does.
+- **Status file.** `watch.status_file` is rewritten atomically (temporary file plus `rename`) every `watch.heartbeat_s`. It holds `pid`, `started_at`, `heartbeat_at`, `inotify.max_user_watches`, `inotify.watches_used`, `errors` (the 20 most recent), and per collection: `path`, `mode`, `watched_dirs`, `pending`, `last_event_at`, `last_index_at`, `last_index_ok`, `last_error`, `files_indexed`, `files_deleted`, and an informative `reason`. Timestamps are Unix seconds. The API reads this file for `/api/v1/admin/watch` and the `local_rag_watch_*` metrics.
+- **Shutdown.** On SIGTERM or SIGINT, the watcher reads the queue one last time and processes pending batches of at most `watch.max_batch` paths, within 5 s. It then writes a final status file and exits with code 0.
+- **Logs.** The watcher writes logfmt lines on stderr (`level=info logger=local_rag.watcher event=batch collection=docs paths=3 indexed=2 deleted=1 ...`), which journald stores under the unit's identifier. File contents are never logged, and individual paths appear only at debug level (`-v`).
+- **Live configuration in the other services.** `RagService` checks the mtime and size of the managed sources file and of its configuration files at most every 2 s, before a public call. When they change, it reloads them. The API and the MCP server therefore see a new collection and its ACL groups without a restart. `reload_config()` returns warnings such as shadowed or invalid managed sources. An invalid configuration file keeps the previous configuration, and `paths.db` never changes at run time.
+
+```bash
+local-rag watch                     # foreground, every collection with watch = true
+local-rag watch -c docs code -v     # selected collections, one log line per change
+local-rag watch --once              # one incremental pass and a status file, then exit (cron, CI)
+```
+
+*Table: exit codes of `local-rag watch`.*
+
+| Code | Meaning |
+|---|---|
+| 0 | clean stop, or `--once` without errors |
+| 1 | `--once`: at least one collection failed |
+| 2 | invalid configuration, or not running on Linux |
+| 5 | the account is not an administrator (`security.users`) |
+
+### Limits
+
+- **Platform.** inotify is Linux-only. On other systems, `index --all` on a timer remains the mechanism.
+- **Remote changes.** On NFS, SMB, sshfs, and other FUSE filesystems, latency is bounded by `watch.poll_fallback_s`, not by the debounce. Only the collection root's filesystem is checked: a network mount nested inside a local tree is watched with inotify and misses remote changes.
+- **Watch budget.** One watch per directory. `max_user_watches` is shared by every process of the same user, such as editors, IDEs, and desktop indexers, and the default has scaled with RAM since Linux 5.11. Each watch costs about 1.3 KiB of non-swappable kernel memory on this kernel. "Installation and operations" gives the exact figures and how to raise the limit.
+- **Ignored names.** A real file whose name matches an editor pattern (for example `notes.tmp`) is not reindexed on change. The next full or overflow rescan picks it up.
+- **Concurrent writers.** The watcher, the API's indexing jobs, and the index timer may write to the same database. SQLite serializes them, and `busy_timeout` (30 s) makes a writer wait instead of failing.
+- **Symbolic links.** A symlinked directory inside a root is neither watched nor indexed, as in a full run.
+
+### Measured latency
+
+The integration test `tests/integration/test_engine_watch_cli.py` runs `local-rag watch` as a subprocess on a temporary configuration with the default `debounce_s = 2.0`. It writes a new Markdown file in a new subdirectory, polls the index until the file is present, and then checks that `local-rag search` returns it. It used the same workstation as the measurements below (kernel 6.8, Python 3.14.5, embeddings disabled). Over five saves, the time from the end of the write to the file being searchable was 2.03 to 2.05 s, with a median of 2.05 s. Almost all of it is the debounce window. Event delivery, the batch, and the SQLite commit together took about 50 ms, and the watcher logged `seconds=0.009` for a one-file batch. With embeddings enabled, add the embedding time of the new chunks.
+
 ## Measured results
 
 Environment: GNU/Linux, kernel 6.8, Intel Core i7-1360P (16 logical CPUs), Python 3.14.5, numpy 2.5.3 (system interpreter only; the project virtualenv has no numpy), Ollama 0.6.2.
@@ -281,6 +372,8 @@ Environment: GNU/Linux, kernel 6.8, Intel Core i7-1360P (16 logical CPUs), Pytho
 ### Automated tests
 
 - Unit tests (`python3 -m unittest discover -s tests/unit`, stdlib only, no network): the engine adds 50 tests in `tests/unit/test_engine_*.py`. They cover the RRF example of the "Retrieval" chapter, migration, invalidation, model mixing, both search backends, the HTTP clients against a local fake server, every event, ACLs, and AST chunking.
+- Watcher and targeted reindexing: `tests/unit/test_engine_index_paths.py` (13 tests, including equivalence with a full run and vector invalidation) and `tests/unit/test_engine_watcher.py` (28 tests on real inotify: create, modify, delete, atomic save, populated directory, directory move and delete, debounce, editor files, exclusions, simulated overflow, forced polling, `ENOSPC`, network filesystem, registry changes, status file, `sd_notify`).
+- Watcher end to end (`tests/integration/test_engine_watch_cli.py`): `local-rag watch` as a subprocess, `local-rag search`, `--once`, exit code 5, and the `up --background` / `ps` / `down` supervisor.
 - Integration tests (`tests/integration/test_engine_ollama.py`): five tests against Ollama with nomic-embed-text, including `index --all` exit codes and an offline AST-chunker run inside a network namespace.
 - The RRF unit test reproduces the worked example exactly: d1 0.032522, d2 0.032266, d3 0.016129, d4 0.015873.
 
@@ -356,6 +449,7 @@ The first lexical-only version was validated on the same workstation with `qwen2
 - **Chunker changes.** Switching `code_chunker` does not re-chunk unchanged files. Remove the collection and index it again.
 - **MCP over HTTP.** The principal is the operating-system user of the server process, not the remote caller identified by its token.
 - **Formats.** Only text files are indexed.
+- **Watcher.** Linux-only; remote changes on network filesystems are seen only by polling. See "Dynamic reindexing (inotify watcher)".
 
 ## Roadmap
 

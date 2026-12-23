@@ -1,0 +1,79 @@
+# Contract: docs/architecture/CONTRACTS.md §1 (locations) and §2.1 (watcher).
+# Installed into /etc/systemd/system/ by install.sh --system or the local_rag Ansible role.
+# inotify watcher: reindexes new, changed and deleted source files in near real time.
+# Sources outside /srv and /var/lib: apply deploy/systemd/dropins/10-read-sources.conf
+# to this unit too (local-rag-watch.service.d/).
+[Unit]
+Description=local-rag file watcher (inotify, real-time reindexing of the collections)
+Documentation=https://www.freedesktop.org/software/systemd/man/systemd.service.html
+Documentation=https://man7.org/linux/man-pages/man7/inotify.7.html
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Type=notify: the watcher sends READY=1 once its inotify watches are set up
+# (initial incremental rescans run after READY), WATCHDOG=1 every WatchdogSec/2,
+# STATUS= and STOPPING=1, through $NOTIFY_SOCKET (AF_UNIX datagram).
+Type=notify
+NotifyAccess=main
+ExecStart=/opt/local-rag/.venv/bin/local-rag watch
+WatchdogSec=60
+Restart=on-failure
+RestartSec=5s
+# 2 = configuration error, 5 = access denied (service account not admin): a restart cannot fix them.
+RestartPreventExitStatus=2 5
+# Setting up watches on large trees can take a while before READY=1.
+TimeoutStartSec=5min
+TimeoutStopSec=30s
+Nice=5
+IOSchedulingClass=idle
+User=local-rag
+Group=local-rag
+EnvironmentFile=/etc/local-rag/secrets.env
+Environment=LOCAL_RAG_CONFIG=/etc/local-rag/config.toml
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/var/lib/local-rag
+StateDirectory=local-rag
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/local-rag
+SyslogIdentifier=local-rag-watch
+
+# --- Hardening (systemd.exec(5)) ------------------------------------------
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+# ProcSubset=pid is deliberately NOT set (unlike the other units): it hides
+# /proc/sys, and the watcher reads /proc/sys/fs/inotify/max_user_watches to report
+# inotify usage and to switch to polling before the limit is hit. Without it, the
+# watcher only detects exhaustion when inotify_add_watch() fails with ENOSPC.
+# ProtectKernelTunables=yes keeps /proc/sys read-only; ProtectProc=invisible still
+# hides other processes. /proc/self/mountinfo (filesystem type detection) is per
+# process and is readable in both cases.
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

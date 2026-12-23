@@ -37,6 +37,12 @@ CONTRACT_METRICS = {
     "local_rag_index_chunks": "gauge",
     "local_rag_index_files": "gauge",
     "local_rag_index_last_success_timestamp_seconds": "gauge",
+    "local_rag_watch_up": "gauge",
+    "local_rag_watch_heartbeat_timestamp_seconds": "gauge",
+    "local_rag_watch_watched_directories": "gauge",
+    "local_rag_watch_pending_paths": "gauge",
+    "local_rag_watch_last_event_timestamp_seconds": "gauge",
+    "local_rag_watch_mode": "gauge",
 }
 
 GOOD_TOML = """[llm]

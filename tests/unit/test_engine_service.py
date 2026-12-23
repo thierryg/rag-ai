@@ -62,7 +62,7 @@ class IndexAndModesTest(EngineBase):
         self.assertEqual((rep.indexed, rep.embedded), (3, 3))
         self.assertEqual(self.ev("index")[-1] | {"seconds": 0},
                          {"collection": "docs", "seconds": 0, "files": 3, "chunks": 3, "ok": True,
-                          "indexed": 3, "deleted": 0, "embedded": 3})
+                          "indexed": 3, "deleted": 0, "embedded": 3, "trigger": "manual"})
         n_embed_calls = self.srv.paths().count("/v1/embeddings")
         rep = self.svc.index_collection("docs", self.root, principal=ADMIN)
         self.assertEqual((rep.indexed, rep.embedded), (0, 0))

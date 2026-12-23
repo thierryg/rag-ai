@@ -202,6 +202,62 @@ tests:
               runbook: 'docs/chapters/22-monitoring.md#stale-index'
               summary: 'Collection vide is empty'
 
+  # --- Watcher: down after 5 min without heartbeat, back up, polling and error modes ---
+  - interval: 1m
+    input_series:
+      - series: 'local_rag_watch_up{instance="127.0.0.1:8780", job="local-rag-api"}'
+        values: '1x5 0x10 1x10'
+      - series: 'local_rag_watch_mode{instance="127.0.0.1:8780", job="local-rag-api", collection="nfs", mode="poll"}'
+        values: '1x60'
+      - series: 'local_rag_watch_mode{instance="127.0.0.1:8780", job="local-rag-api", collection="nfs", mode="inotify"}'
+        values: '0x60'
+      - series: 'local_rag_watch_mode{instance="127.0.0.1:8780", job="local-rag-api", collection="docs", mode="poll"}'
+        values: '1x10 0x50'
+      - series: 'local_rag_watch_mode{instance="127.0.0.1:8780", job="local-rag-api", collection="docs", mode="inotify"}'
+        values: '0x10 1x50'
+      - series: 'local_rag_watch_mode{instance="127.0.0.1:8780", job="local-rag-api", collection="home", mode="error"}'
+        values: '1x60'
+      - series: 'local_rag_watch_mode{instance="127.0.0.1:8780", job="local-rag-api", collection="docs", mode="error"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: LocalRagWatcherDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: LocalRagWatcherDown
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: "127.0.0.1:8780", job: local-rag-api}
+            exp_annotations:
+              summary: 'local-rag file watcher is down'
+              description: 'No watcher heartbeat for 5 min: new and changed files are not reindexed until the next timer run. Check systemctl status local-rag-watch.'
+              runbook: 'docs/chapters/22-monitoring.md#watcher-down'
+      - eval_time: 20m
+        alertname: LocalRagWatcherDown
+        exp_alerts: []
+      # "docs" polled for 10 min only (brief fallback): no alert; "nfs" polled for good.
+      - eval_time: 20m
+        alertname: LocalRagWatcherPollingFallback
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: LocalRagWatcherPollingFallback
+        exp_alerts:
+          - exp_labels: {severity: info, collection: nfs}
+            exp_annotations:
+              summary: 'Collection nfs is polled instead of watched with inotify'
+              description: 'Network or FUSE filesystem, or fs.inotify.max_user_watches exhausted: changes are picked up every watch.poll_fallback_s.'
+              runbook: 'docs/chapters/22-monitoring.md#watcher-polling-fallback'
+      - eval_time: 5m
+        alertname: LocalRagWatcherCollectionError
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: LocalRagWatcherCollectionError
+        exp_alerts:
+          - exp_labels: {severity: warning, collection: home}
+            exp_annotations:
+              summary: 'Watcher cannot watch collection home'
+              description: 'Missing or unreadable path (sandbox drop-in, permissions). See last_error in watch-status.json.'
+              runbook: 'docs/chapters/22-monitoring.md#watcher-collection-error'
+
   # --- Disk, memory, exporters ---------------------------------------------
   - interval: 5m
     input_series:

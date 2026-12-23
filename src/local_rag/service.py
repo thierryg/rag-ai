@@ -19,7 +19,10 @@ Engine:
 
 from __future__ import annotations
 
+import copy
 import logging
+import os
+import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
@@ -28,7 +31,7 @@ from typing import Any
 
 from . import __version__
 from . import acl
-from .config import load_config, secret
+from .config import config_files, load_config, secret
 from .embeddings import EmbeddingClient, EmbeddingConfig, EmbeddingError, document_text
 from .hybrid import fuse_hits
 from .index import IndexError_, IndexReport, LexicalIndex, SearchHit
@@ -40,6 +43,7 @@ log = logging.getLogger(__name__)
 
 MODES = ("bm25", "exact", "vector", "hybrid")
 TRUNCATION_SUSPECTS = frozenset({2048, 4096, 8192})
+RELOAD_CHECK_INTERVAL_S = 2.0       # CONTRACTS.md §2.1: mtime check at most every 2 s
 
 
 @dataclass(frozen=True)
@@ -63,8 +67,27 @@ class IndexAllError(RuntimeError):
 
 
 class RagService:
-    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
-        self.cfg = cfg or load_config()
+    def __init__(self, cfg: dict[str, Any] | None = None, *,
+                 config_paths: list[Path] | None = None) -> None:
+        """``cfg``: effective configuration (default: ``load_config(config_paths)``).
+
+        ``config_paths``: configuration files to re-read on reload (default: the standard
+        ``config.config_files()`` when ``cfg`` is not given). When ``cfg`` is given without
+        ``config_paths``, a reload keeps ``cfg`` and only re-reads the managed sources file.
+        """
+        if not cfg:
+            config_paths = list(config_paths) if config_paths is not None else config_files()
+            cfg = load_config(config_paths)
+        self.cfg = cfg
+        self._config_paths = list(config_paths) if config_paths is not None else None
+        _derive_paths(self.cfg)
+        # Snapshot without the admin-managed collections: base of a sources-only reload.
+        self._base_cfg = copy.deepcopy(self.cfg)
+        self._base_cfg["collections"] = {n: c for n, c in self.cfg.get("collections", {}).items()
+                                         if (c or {}).get("managed_by") != "admin"}
+        self._reload_lock = threading.Lock()
+        self._stamps = self._config_stamps()
+        self._next_reload_check = time.monotonic() + RELOAD_CHECK_INTERVAL_S
         self.index = LexicalIndex(Path(self.cfg["paths"]["db"]).expanduser())
         self.vectors = SQLiteVectorStore(self.index.conn, self.index._lock)
         self.started = time.time()
@@ -82,6 +105,88 @@ class RagService:
 
     def close(self) -> None:
         self.index.close()
+
+    # -- live configuration reload (CONTRACTS.md §2.1) -------------------------
+    def _watched_files(self) -> list[Path]:
+        files = [Path(self.cfg["paths"]["sources_file"]).expanduser()]
+        return files + list(self._config_paths or [])
+
+    def _config_stamps(self) -> tuple[tuple[str, int, int], ...]:
+        out = []
+        for p in self._watched_files():
+            try:
+                st = p.stat()
+                out.append((str(p), st.st_mtime_ns, st.st_size))
+            except OSError:
+                out.append((str(p), 0, -1))
+        return tuple(out)
+
+    @property
+    def config_paths(self) -> list[Path]:
+        """Configuration files re-read by ``reload_config`` (empty: managed sources only)."""
+        return list(self._config_paths or [])
+
+    @property
+    def sources_file(self) -> Path:
+        return Path(self.cfg["paths"]["sources_file"]).expanduser()
+
+    def config_changed(self) -> bool:
+        """``True`` when the managed sources file or a configuration file changed since
+        the last (re)load (mtime and size check, no parsing)."""
+        return self._config_stamps() != self._stamps
+
+    def reload_config(self) -> list[str]:
+        """Re-read the configuration files used at construction and the managed sources
+        file; returns warnings (``sources.validate_file`` and reload problems). On an invalid
+        configuration file the current configuration is kept and the error is returned as a
+        warning. ``paths.db`` never changes at run time (the index stays open)."""
+        from .config import ConfigError
+        from .sources import merge_managed, validate_file
+        with self._reload_lock:
+            stamps = self._config_stamps()
+            warnings: list[str] = []
+            try:
+                if self._config_paths is not None:
+                    new = load_config(self._config_paths)
+                else:
+                    new = copy.deepcopy(self._base_cfg)
+                    merge_managed(new)
+            except ConfigError as exc:
+                self._stamps = stamps            # do not retry the same broken file every 2 s
+                return [f"configuration not reloaded: {exc}"]
+            db = self.cfg["paths"]["db"]
+            if str(Path(new["paths"]["db"]).expanduser()) != str(Path(db).expanduser()) \
+                    and self._config_paths is not None:
+                warnings.append(f"paths.db changed to {new['paths']['db']}: restart the services to use it")
+            new["paths"]["db"] = db
+            _derive_paths(new)
+            warnings += validate_file(new)
+            old = self.cfg
+            if new.get("embeddings") != old.get("embeddings"):
+                self._embedder = None
+            if new.get("rerank") != old.get("rerank"):
+                self._reranker = None
+            self.cfg = new
+            self._stamps = stamps
+        added = sorted(set(new.get("collections", {})) - set(old.get("collections", {})))
+        removed = sorted(set(old.get("collections", {})) - set(new.get("collections", {})))
+        log.info("configuration reloaded (collections added: %s; removed: %s)",
+                 ", ".join(added) or "none", ", ".join(removed) or "none")
+        for w in warnings:
+            log.warning("configuration: %s", w)
+        return warnings
+
+    def _maybe_reload(self) -> None:
+        """Automatic reload before a public call, checked at most every 2 s."""
+        now = time.monotonic()
+        if now < self._next_reload_check:
+            return
+        self._next_reload_check = now + RELOAD_CHECK_INTERVAL_S
+        if self.config_changed():
+            try:
+                self.reload_config()
+            except Exception as exc:              # never fail a request because of a reload
+                log.warning("configuration reload failed: %s", exc)
 
     # -- derived configuration ------------------------------------------------
     def llm_config(self) -> LLMConfig:
@@ -124,6 +229,7 @@ class RagService:
     def allowed_collections(self, principal: Principal) -> set[str]:
         """Visible collections: those whose ``groups`` (config) intersect the principal's.
         A collection missing from the configuration belongs to the ``public`` group."""
+        self._maybe_reload()
         names = {c["name"] for c in self.index.collections()}
         return acl.visible(self.cfg, names, principal.groups, principal.admin)
 
@@ -286,12 +392,14 @@ class RagService:
         return make_chunker(self.cfg.get("retrieval", {}))
 
     def index_collection(self, collection: str, path: str | Path, *, principal: Principal,
-                         reembed: bool = False) -> IndexReport:
+                         reembed: bool = False, trigger: str = "manual") -> IndexReport:
         """Incremental indexing, then computation of missing embeddings if ``embeddings.enabled``.
-        ``reembed``: delete the collection's vectors and recompute them (model change)."""
+        ``reembed``: delete the collection's vectors and recompute them (model change).
+        ``trigger``: carried by the ``index`` event (``manual``, ``schedule``, ``watch``, ``api``)."""
         if not principal.admin:
             self.emit("access_denied", principal=principal.name, collections=[collection])
             raise AccessDenied("indexing is restricted to administrators")
+        self._maybe_reload()
         t0 = time.perf_counter()
         conf = (self.cfg.get("collections") or {}).get(collection) or {}
         try:
@@ -302,18 +410,43 @@ class RagService:
             if self.embeddings_enabled:
                 report.embedded = self._embed_collection(collection, reembed=reembed)  # type: ignore
         except Exception:
-            self._emit_index(collection, t0, ok=False)
+            self._emit_index(collection, t0, ok=False, trigger=trigger)
             raise
-        self._emit_index(collection, t0, ok=True, report=report)
+        self._emit_index(collection, t0, ok=True, report=report, trigger=trigger)
         return report
 
-    def _emit_index(self, collection: str, t0: float, *, ok: bool, report: IndexReport | None = None) -> None:
+    def index_paths(self, collection: str, paths: list[str | Path], *, principal: Principal) -> IndexReport:
+        """Reindex only ``paths`` of a collection (created, modified, moved or deleted files
+        and directories), with the rules of a full run; then compute missing embeddings.
+        Used by the watcher; the ``index`` event carries ``trigger="watch"``."""
+        if not principal.admin:
+            self.emit("access_denied", principal=principal.name, collections=[collection])
+            raise AccessDenied("indexing is restricted to administrators")
+        self._maybe_reload()
+        conf = (self.cfg.get("collections") or {}).get(collection) or {}
+        root = Path(conf["path"]).expanduser() if conf.get("path") else self.index.collection_root(collection)
+        t0 = time.perf_counter()
+        try:
+            report = self.index.index_paths(root, collection, [Path(p) for p in paths], chunker=self._chunker(),
+                                            include=conf.get("include") or None,
+                                            exclude=conf.get("exclude") or None)
+            report.embedded = 0                   # type: ignore[attr-defined]
+            if self.embeddings_enabled and (report.indexed or report.deleted):
+                report.embedded = self._embed_collection(collection, reembed=False)  # type: ignore
+        except Exception:
+            self._emit_index(collection, t0, ok=False, trigger="watch")
+            raise
+        self._emit_index(collection, t0, ok=True, report=report, trigger="watch")
+        return report
+
+    def _emit_index(self, collection: str, t0: float, *, ok: bool, report: IndexReport | None = None,
+                    trigger: str = "manual") -> None:
         totals = next((c for c in self.index.collections() if c["name"] == collection), {})
         extra = {"indexed": report.indexed, "deleted": report.deleted,
                  "embedded": getattr(report, "embedded", 0)} if report else {}
         self.emit("index", collection=collection, seconds=round(time.perf_counter() - t0, 3),
                   files=int(totals.get("files", 0) or 0), chunks=int(totals.get("chunks", 0) or 0),
-                  ok=ok, **extra)
+                  ok=ok, trigger=trigger, **extra)
 
     def _embed_collection(self, collection: str, *, reembed: bool) -> int:
         """Compute vectors for chunks that have none (new or modified)."""
@@ -341,6 +474,7 @@ class RagService:
         if at least one failed (non-zero exit code for the systemd timer)."""
         if not principal.admin:
             raise AccessDenied("indexing is restricted to administrators")
+        self._maybe_reload()
         reports: dict[str, IndexReport] = {}
         failures: dict[str, str] = {}
         for name, conf in sorted((self.cfg.get("collections") or {}).items()):
@@ -369,6 +503,7 @@ class RagService:
 
     def status(self) -> dict[str, Any]:
         """Detailed engine status, without any network call: schema, vectors, modes, grammars."""
+        self._maybe_reload()
         from .code_chunker import cached_grammars
         from .vectors import numpy_available
         r = self.cfg.get("retrieval", {})
@@ -386,6 +521,18 @@ class RagService:
             "vectors": self.vectors.stats(),
             "grammars": cached_grammars(str(r.get("code_grammar_dir", "") or "")),
         }
+
+
+def _derive_paths(cfg: dict[str, Any]) -> None:
+    """Fill ``paths.sources_file`` and ``watch.status_file`` next to the index when empty
+    (``load_config`` does it; a configuration built from ``DEFAULTS`` may not)."""
+    paths = cfg.setdefault("paths", {})
+    db_dir = Path(os.path.expanduser(paths.get("db") or ".")).parent
+    if not paths.get("sources_file"):
+        paths["sources_file"] = str(db_dir / "sources.toml")
+    watch = cfg.setdefault("watch", {})
+    if not watch.get("status_file"):
+        watch["status_file"] = str(db_dir / "watch-status.json")
 
 
 def hit_to_dict(h: SearchHit) -> dict[str, Any]:

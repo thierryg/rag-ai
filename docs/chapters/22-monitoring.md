@@ -52,6 +52,14 @@ The API serves `/metrics` without authentication to loopback clients only (contr
 | `local_rag_index_chunks` | gauge | `collection` | Index size |
 | `local_rag_index_files` | gauge | `collection` | Index size |
 | `local_rag_index_last_success_timestamp_seconds` | gauge | `collection` | Index freshness |
+| `local_rag_watch_up` | gauge | none | Watcher alive (fresh heartbeat) |
+| `local_rag_watch_heartbeat_timestamp_seconds` | gauge | none | Last watcher heartbeat |
+| `local_rag_watch_watched_directories` | gauge | `collection` | inotify watches in use |
+| `local_rag_watch_pending_paths` | gauge | `collection` | Reindexing backlog |
+| `local_rag_watch_last_event_timestamp_seconds` | gauge | `collection` | Last file event |
+| `local_rag_watch_mode` | gauge | `collection`, `mode` | Watch mode of a collection |
+
+The watcher (`local-rag-watch.service`, previous chapter) exposes no HTTP endpoint. It rewrites its status file, `/var/lib/local-rag/watch-status.json`, every `watch.heartbeat_s` (15 s by default), and the API derives the six `local_rag_watch_*` gauges from that file at scrape time (contract, sections 2.1 and 5). `local_rag_watch_up` is 1 when the heartbeat is younger than three periods (45 s by default), so a stopped, hung, or crashed watcher reads as 0 even though its last file is still on disk. `local_rag_watch_mode` is 1 for the current mode of each collection: `inotify` (real time), `poll` (network or FUSE filesystem, or watch limit reached), `disabled` (`watch = false`), or `error`. `local_rag_watch_watched_directories`, summed over collections, is the number of inotify watches the watcher holds against `fs.inotify.max_user_watches`.
 
 The `kind` label of `local_rag_llm_errors_total` takes the values `unreachable`, `timeout`, `http` and `format` (contract, section 3.1). The rules assume that the `route` label carries the route template (`/api/v1/ask`), not the raw URL.
 
@@ -97,6 +105,9 @@ The thresholds are starting points chosen for a single-host deployment, not valu
 | `LocalRagAnswersWithoutSources` | Over 30% for 30 min, at least 20 answers per hour | warning | Signals an empty or stale index, strict ACLs or out-of-corpus usage |
 | `LocalRagIndexStale` | Last success older than 26 h | warning | Daily timer plus 2 h margin for the random delay and run time |
 | `LocalRagIndexEmpty` | `local_rag_index_chunks == 0` for 30 min | warning | Wrong path, missing read permission or filters that exclude everything |
+| `LocalRagWatcherDown` | `local_rag_watch_up == 0` for 5 min | warning | Changes still reach the index through the daily timer, so this is not critical; 5 min absorb a restart (`RestartSec=5s`) and the initial watch setup |
+| `LocalRagWatcherPollingFallback` | `local_rag_watch_mode{mode="poll"} == 1` for 30 min, per collection | info | Expected on NFS, CIFS, or sshfs; on a local disk it means the watch limit is exhausted |
+| `LocalRagWatcherCollectionError` | `local_rag_watch_mode{mode="error"} == 1` for 10 min, per collection | warning | The collection is neither watched nor polled: usually a sandbox or permission problem |
 | `HostDiskAlmostFull` | Under 10% free for 15 min | warning | Leaves room for a backup and a reindexing run |
 | `HostDiskWillFillIn24h` | Linear prediction over 6 h reaches 0 within 24 h | warning | Catches a growing log, backup or model directory early |
 | `HostMemoryLow` | Under 5% available for 10 min | warning | The LLM server is the first OOM victim |
@@ -115,7 +126,7 @@ docker run --rm -v "$PWD/deploy/monitoring:/m:ro" -w /m --entrypoint promtool pr
     test rules tests/local-rag.rules.test.yml
 ```
 
-On 2026-12-18, with promtool 3.17.0: `check rules` found 22 rules, `test rules` reported SUCCESS, and `check config` accepted `prometheus.yml` with its rule file.
+On 2026-12-18, with promtool 3.17.0: `check rules` found 22 rules, `test rules` reported SUCCESS, and `check config` accepted `prometheus.yml` with its rule file. On 2026-12-19, after the three watcher alerts were added (firing and quiet cases: heartbeat back, a collection polled for only 10 min), promtool 3.17.0 found 25 rules and `test rules` reported SUCCESS.
 
 ## Dashboard
 
@@ -132,12 +143,13 @@ On 2026-12-18, with promtool 3.17.0: `check rules` found 22 rules, `test rules` 
 | HTTP | Requests by route and status, p50 and p95 latency by route |
 | Retrieval and LLM | Retrieval p95 by mode, LLM p50 and p95, LLM errors by kind, tokens per second, suspected truncations, answers without sources |
 | Index | Chunks, files and age of the last success per collection |
+| Watcher | Watcher up, age of the last heartbeat, watch mode by collection (table), watched directories, pending paths, time since the last file event |
 
-The dashboard uses exactly the twelve metrics of the contract: the unit test fails if a panel references another metric or if a contract metric is missing. Host and GPU panels are left to the community dashboards of node_exporter and of the chosen GPU exporter. The provisioning was checked on 2026-12-18 in a Grafana 13.4.0 container: the dashboard loaded with its folder and the data source was created.
+The dashboard uses exactly the eighteen metrics of the contract: the unit test fails if a panel references another metric or if a contract metric is missing. Host and GPU panels are left to the community dashboards of node_exporter and of the chosen GPU exporter. The provisioning was checked on 2026-12-18 in a Grafana 13.4.0 container: the dashboard loaded with its folder and the data source was created.
 
 ## Logs
 
-The services log to journald with fixed identifiers (`SyslogIdentifier=`): `local-rag-api`, `local-rag-mcp`, `local-rag-index` (and `local-rag-backup`).
+The services log to journald with fixed identifiers (`SyslogIdentifier=`): `local-rag-api`, `local-rag-mcp`, `local-rag-index`, `local-rag-watch` (and `local-rag-backup`). The watcher writes one logfmt-style line per event (`key=value` pairs), which `journalctl -t local-rag-watch | grep collection=docs` filters easily.
 
 ```bash
 journalctl -t local-rag-api -t local-rag-mcp -f
@@ -243,3 +255,31 @@ The API counts a suspected truncation when the number of prompt tokens equals a 
 1. `nvidia-smi` for memory, temperature and the processes that use the card.
 2. Memory: unload idle models (Ollama `keep_alive`), avoid running the embedding model, the reranker and the LLM on a GPU that cannot hold all three.
 3. Temperature: check fans and airflow; compare with the slowdown temperature reported by `nvidia-smi -q -d TEMPERATURE`, and lower the power limit if needed.
+
+### Watcher down
+
+`local_rag_watch_up` has been 0 for 5 min: the watcher status file has not been refreshed for more than three heartbeat periods. New and changed files are not reindexed until the next `local-rag-index.timer` run.
+
+1. `systemctl status local-rag-watch` and `journalctl -u local-rag-watch -b -n 200`.
+2. `inactive (dead)` or `failed` with status 2 or 5: the unit does not restart on these codes (`RestartPreventExitStatus=2 5`). Code 2 is a configuration error: check that the file loads (see the "API unreachable" runbook). Code 5 is an access refusal: with `security.users` set, the `local-rag` account needs `admin = true`. Fix the cause, then `systemctl restart local-rag-watch`.
+3. `Watchdog timeout` in the journal: the process stopped sending `WATCHDOG=1` within `WatchdogSec=60`; systemd killed and restarted it. Repeated timeouts point to a hung indexing batch (slow embeddings server, locked SQLite database): check `LocalRagLlmUnreachable` and the API journal.
+4. The unit is `activating` for minutes: setting up watches on a very large tree takes time before `READY=1` (`TimeoutStartSec=5min`). Reduce the watched trees with `exclude`, or set `watch = false` on the largest collection.
+5. The service is active but the metric stays at 0: compare `heartbeat_at` in `/var/lib/local-rag/watch-status.json` with the current time, and check that `watch.status_file` is the same file for the API and the watcher.
+
+### Watcher polling fallback
+
+A collection has been in `poll` mode for 30 min. Changes are still indexed, but only every `watch.poll_fallback_s` (300 s by default), and each poll walks the whole tree. This alert is informational.
+
+1. Find the cause in the journal: `journalctl -t local-rag-watch | grep -i poll`.
+2. Network or FUSE filesystem (NFS, CIFS/SMB, sshfs, `fuse.*`): inotify does not see changes made by other hosts, so polling is the expected mode. Silence the alert for that collection, or lower `watch.poll_fallback_s` if the delay matters.
+3. Local filesystem: the watch limit is exhausted. Compare the "Watched directories" panel with `cat /proc/sys/fs/inotify/max_user_watches`, then raise the limit as described in the previous chapter (sysctl drop-in, or the `local_rag_inotify_max_user_watches` Ansible variable) and restart the watcher.
+4. Reduce the number of watched directories: exclude generated trees (`**/node_modules/**`, `**/.git/**`, build outputs).
+
+### Watcher collection error
+
+A collection has been in `error` mode for 10 min: it is neither watched nor polled.
+
+1. Read the reason: `last_error` of the collection in `/var/lib/local-rag/watch-status.json`, or `GET /api/v1/admin/watch` with the admin token.
+2. Path missing or unreadable by the service: under `/home`, install the read-sources drop-in for `local-rag-watch.service` too, and grant the ACL (previous chapter). Check with `sudo -u local-rag ls <path>`.
+3. Path removed on purpose: delete the collection from the admin UI, or set `watch = false`.
+4. After the fix, `systemctl restart local-rag-watch` (a drop-in change needs `systemctl daemon-reload` first).

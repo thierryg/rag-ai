@@ -672,6 +672,267 @@
         "overrides": []
       },
       "options": {}
+    },
+    {
+      "id": 21,
+      "type": "row",
+      "title": "Watcher",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "Watcher up",
+      "description": "1 when the watcher status-file heartbeat is younger than 3 x watch.heartbeat_s; alert LocalRagWatcherDown after 5 min at 0.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "local-rag-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "local-rag-prometheus"
+          },
+          "expr": "max(local_rag_watch_up)",
+          "legendFormat": "up"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "down"
+                },
+                "1": {
+                  "text": "up"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Last watcher heartbeat",
+      "description": "Age of the last heartbeat written to watch-status.json.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "local-rag-prometheus"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 41,
+        "w": 5,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "local-rag-prometheus"
+          },
+          "expr": "time() - max(local_rag_watch_heartbeat_timestamp_seconds)",
+          "legendFormat": "age"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 45
+              },
+              {
+                "color": "red",
+                "value": 300
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 24,
+      "type": "table",
+      "title": "Watch mode by collection",
+      "description": "inotify (real time), poll (network/FUSE filesystem or watch limit reached), disabled (watch = false) or error (see last_error in watch-status.json).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "local-rag-prometheus"
+      },
+      "gridPos": {
+        "x": 9,
+        "y": 41,
+        "w": 15,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "local-rag-prometheus"
+          },
+          "expr": "max by (collection, mode) (local_rag_watch_mode) == 1",
+          "legendFormat": "{{collection}} {{mode}}",
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 25,
+      "type": "bargauge",
+      "title": "Watched directories by collection",
+      "description": "One inotify watch per directory; the sum counts against fs.inotify.max_user_watches.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "local-rag-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 9,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "local-rag-prometheus"
+          },
+          "expr": "sum by (collection) (local_rag_watch_watched_directories)",
+          "legendFormat": "{{collection}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Pending paths by collection",
+      "description": "Paths waiting for the debounce delay or the next batch; a value that keeps growing means indexing cannot keep up.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "local-rag-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "local-rag-prometheus"
+          },
+          "expr": "sum by (collection) (local_rag_watch_pending_paths)",
+          "legendFormat": "{{collection}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 27,
+      "type": "bargauge",
+      "title": "Time since the last file event",
+      "description": "Age of the last file-system event seen per collection (informational: quiet sources are normal).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "local-rag-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 49,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "local-rag-prometheus"
+          },
+          "expr": "time() - max by (collection) (local_rag_watch_last_event_timestamp_seconds)",
+          "legendFormat": "{{collection}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal"
+      }
     }
   ]
 }

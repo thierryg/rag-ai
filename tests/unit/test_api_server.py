@@ -260,7 +260,10 @@ class TestSecurityHeaders(ApiTestCase):
             self.assertIsNone(re.search(r"\sstyle\s*=", text), html.name)
             self.assertIsNone(re.search(r"\son[a-z]+\s*=", text), html.name)
             self.assertIsNone(re.search(r"<style", text), html.name)
-        for f in static.iterdir():
+        text_suffixes = {".html", ".js", ".css", ".svg", ".webmanifest"}
+        for f in static.rglob("*"):               # brand/ included; binary icons skipped
+            if not f.is_file() or f.suffix not in text_suffixes:
+                continue
             text = f.read_text(encoding="utf-8")
             self.assertIsNone(re.search(r"(src|href)\s*=\s*[\"']?(https?:)?//", text), f.name)
             self.assertNotIn("@import", text, f.name)

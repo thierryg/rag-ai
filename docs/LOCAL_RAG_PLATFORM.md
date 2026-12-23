@@ -2,7 +2,7 @@
 
 *Technical reference: RAG architectures, local platform, and client integration*
 
-> This document is **generated** by `tools/build_documentation.py` on 2026-12-18 from `docs/chapters/`, `docs/glossary/`, and `docs/bibliography/`. Edit those sources, not this file.
+> This document is **generated** by `tools/build_documentation.py` on 2026-12-23 from `docs/chapters/`, `docs/glossary/`, and `docs/bibliography/`. Edit those sources, not this file.
 
 ## Revision History
 
@@ -13338,7 +13338,7 @@ A downloaded grammar is native code loaded into the indexing process. It belongs
 | `llm_error` | LLM call failure | `model`, `kind` |
 | `truncation_suspected` | `prompt_tokens` is 2048, 4096, or 8192, or reaches `llm.context_window` | `model`, `prompt_tokens` |
 | `no_sources` | a question retrieves nothing | `question_chars` |
-| `index` | end of `index_collection` | `collection`, `seconds`, `files`, `chunks`, `ok`, `indexed`, `embedded` |
+| `index` | end of `index_collection` or `index_paths` | `collection`, `seconds`, `files`, `chunks`, `ok`, `indexed`, `deleted`, `embedded`, `trigger` (`manual`, or `watch` for the watcher; extension) |
 | `access_denied` | ACL refusal | `principal`, `collections` |
 | `rerank_error` | reranker unavailable (extension) | `model`, `kind` |
 
@@ -13396,6 +13396,8 @@ local-rag ask "How is the ring buffer allocated?" -c project --stream
 local-rag status                                     # schema, vectors per collection, grammars; no network call
 local-rag grammars download python c rust            # explicit network step (installation only)
 local-rag mcp                                        # MCP stdio server
+local-rag watch                                      # reindex changed files (inotify)
+local-rag up --background                            # serve + watch without systemd; local-rag down / ps
 ```
 
 *Table: CLI exit codes.*
@@ -13411,6 +13413,95 @@ local-rag mcp                                        # MCP stdio server
 
 The MCP tool `search_documents` accepts an optional `mode` (`bm25`, `vector`, `hybrid`, `exact`). The five tools remain read-only, and the existing MCP clients keep working.
 
+## Dynamic reindexing (inotify watcher)
+
+A scheduled `index --all` leaves new or edited files invisible until the next run. The watcher (`local_rag.watcher`, command `local-rag watch`, unit `local-rag-watch.service`) closes that gap: when a file is created, modified, moved, or deleted under a collection directory, it reindexes only the affected paths, usually within a few seconds. It also follows collections that are added, changed, or removed at run time from the admin UI, without a restart. The contract is in `docs/architecture/CONTRACTS.md` §2.1; installation and sizing are in the "Installation and operations" chapter.
+
+### Design
+
+- **Kernel interface.** The watcher calls Linux inotify directly through `ctypes`: `inotify_init1(IN_NONBLOCK | IN_CLOEXEC)`, `inotify_add_watch`, and `inotify_rm_watch`. It decodes the `struct inotify_event` records with `struct`, so there is no third-party dependency. inotify is not recursive, so the watcher adds one watch per directory and adds more as directories appear, as described in the [inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html) man page.
+- **Event mask.** For directories, the mask is `IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE | IN_CREATE | IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR | IN_DONT_FOLLOW | IN_EXCL_UNLINK`. The watcher does not use `IN_MODIFY`: a file is reindexed when its writer closes it (`IN_CLOSE_WRITE`) or when it is renamed into place (`IN_MOVED_TO`). That covers both in-place writes and atomic saves, where an editor writes a temporary file and renames it. `IN_CREATE` on a regular file is ignored because `IN_CLOSE_WRITE` follows it; it is only kept for symbolic links and hard links, which produce no close event.
+- **Editor temporary files.** Names such as `*.swp`, `*~`, `.#*`, `#*#`, `4913` (vim's write test), `*.tmp`, `*.part`, `.goutputstream-*`, and the JetBrains `___jb_tmp___` files are ignored. Their final name arrives with `IN_MOVED_TO` or `IN_CLOSE_WRITE`.
+- **Directories.** A directory that is created or moved in can arrive already populated (`mv`, `cp -r`, `git checkout`). The watcher watches the new subtree, then hands the directory itself to the indexer, which walks it. A directory that is moved out or deleted is passed as a prefix, and every indexed file under it is dropped. Excluded directories (`.git`, `node_modules`, `.venv`, `build`, `target`, and the rest of `index.DEFAULT_EXCLUDED_DIRS`) are never watched.
+- **Targeted reindexing.** `RagService.index_paths(collection, paths, *, principal)` calls `LexicalIndex.index_paths`, which applies the rules of `index_directory` to the listed paths only. Those rules are the size, mtime, and SHA-256 skip, binary detection, the size limit, `include` and `exclude`, excluded directories, and symbolic links followed only inside the root. Deleting the chunks of a modified or deleted file cascades to their vectors. New chunks are embedded afterward, as in a full run. The `index` event carries `trigger="watch"`. A unit test checks that a sequence of targeted updates leaves the index in exactly the state a fresh full run produces.
+- **Debounce and batches.** Each collection collects changed paths. It is processed once no event has arrived for `watch.debounce_s` (2 s by default), in batches of at most `watch.max_batch` paths (1,000). A path under a pending directory is dropped from the batch because the directory walk covers it. A burst of writes therefore costs one batch instead of one indexing call per write.
+- **Queue overflow.** When the kernel event queue overflows (`IN_Q_OVERFLOW`), events have been lost. Every inotify collection then gets an incremental rescan, `index_collection`, which is cheap because unchanged files are skipped on size and mtime. The watches are also resynchronized for directories created during the gap.
+- **Polling fallback.** inotify reports only changes made through the local kernel. On network and FUSE filesystems (NFS, CIFS/SMB, sshfs, `fuse.*`, 9p, virtiofs, and similar), a change made on another host is never reported. The watcher reads the filesystem type of each root from `/proc/self/mountinfo` and switches such collections to an incremental rescan every `watch.poll_fallback_s` (300 s). It uses the same fallback when the per-user watch limit is too low. Before watching, it compares the number of directories with `fs.inotify.max_user_watches`, minus the watches it already holds and a 5 % margin for other programs. When `inotify_add_watch` fails with `ENOSPC` anyway, the collection's partial watches are released.
+- **Registry changes.** The managed sources file and the configuration files are replaced by rename, so the watcher watches their directories and filters `IN_MOVED_TO` and `IN_CLOSE_WRITE` events by file name. A 2-second mtime check covers directories that do not exist yet. On a change, it calls `RagService.reload_config()` and compares the collections. A new collection gets watches and an initial incremental index. When the path, `include`, `exclude`, or `watch` changes, the collection is re-watched and rescanned. A removed collection is no longer watched, and its index content is kept: deleting it is an explicit admin action. `watch = false` on a collection, or `watch.enabled = false` globally, puts it in `disabled` mode.
+- **Failure isolation.** A collection whose root disappears (`IN_DELETE_SELF`, `IN_MOVE_SELF`, `IN_UNMOUNT`, or `ENOENT` during indexing) moves to `error` mode with `last_error`, and is set up again every `min(60 s, watch.poll_fallback_s)`. The other collections keep running. An indexing failure, for example an embedding server outage, is recorded and does not stop the loop. The lexical part is already committed, and the next batch computes the missing vectors.
+
+```mermaid
+sequenceDiagram
+    participant E as "Editor"
+    participant K as "Linux kernel (inotify)"
+    participant W as "local-rag watch"
+    participant S as "RagService"
+    participant D as "index.db (SQLite)"
+    E->>K: write .note.md.swp, rename to note.md
+    K-->>W: IN_CLOSE_WRITE .note.md.swp (ignored)
+    K-->>W: IN_MOVED_TO note.md
+    W->>W: add to pending set, restart the quiet timer
+    Note over W: no event for watch.debounce_s
+    W->>S: index_paths("docs", [note.md], principal)
+    S->>D: size, mtime, SHA-256 check, chunks, FTS5 rows
+    S->>S: embed new chunks when embeddings are enabled
+    S-->>W: IndexReport (indexed, deleted)
+    S-->>S: emit index event with trigger "watch"
+```
+*Figure: from an atomic save to a searchable file.*
+
+```mermaid
+stateDiagram-v2
+    [*] --> inotify: "root visible, local filesystem, enough watches"
+    [*] --> poll: "network or FUSE filesystem, or watch limit too low"
+    [*] --> disabled: "watch = false or watch.enabled = false"
+    [*] --> error: "root missing or unreadable"
+    inotify --> poll: "ENOSPC on a new directory"
+    inotify --> error: "root deleted, moved or unmounted"
+    poll --> error: "root missing during a rescan"
+    error --> inotify: "retry succeeds"
+    error --> poll: "retry succeeds on a network filesystem"
+    inotify --> disabled: "registry change"
+    disabled --> inotify: "registry change"
+```
+*Figure: modes of a watched collection, as reported in the status file.*
+
+### Process integration
+
+- **systemd.** The unit is `Type=notify` with `WatchdogSec=60`. The watcher sends `READY=1` once the watches are in place, so a large tree is set up before readiness and the initial rescans run afterward. It sends `STATUS=` with a one-line summary, `WATCHDOG=1` every `WATCHDOG_USEC / 2`, and `STOPPING=1`. `sd_notify` is a single `AF_UNIX` datagram to `$NOTIFY_SOCKET`; libsystemd is not needed. A keeper thread sends the watchdog ping while the event loop has turned within the watchdog period, or while an indexing call is in progress, for at most 6 hours. A long initial rescan therefore does not get the service killed, but a stuck loop does.
+- **Status file.** `watch.status_file` is rewritten atomically (temporary file plus `rename`) every `watch.heartbeat_s`. It holds `pid`, `started_at`, `heartbeat_at`, `inotify.max_user_watches`, `inotify.watches_used`, `errors` (the 20 most recent), and per collection: `path`, `mode`, `watched_dirs`, `pending`, `last_event_at`, `last_index_at`, `last_index_ok`, `last_error`, `files_indexed`, `files_deleted`, and an informative `reason`. Timestamps are Unix seconds. The API reads this file for `/api/v1/admin/watch` and the `local_rag_watch_*` metrics.
+- **Shutdown.** On SIGTERM or SIGINT, the watcher reads the queue one last time and processes pending batches of at most `watch.max_batch` paths, within 5 s. It then writes a final status file and exits with code 0.
+- **Logs.** The watcher writes logfmt lines on stderr (`level=info logger=local_rag.watcher event=batch collection=docs paths=3 indexed=2 deleted=1 ...`), which journald stores under the unit's identifier. File contents are never logged, and individual paths appear only at debug level (`-v`).
+- **Live configuration in the other services.** `RagService` checks the mtime and size of the managed sources file and of its configuration files at most every 2 s, before a public call. When they change, it reloads them. The API and the MCP server therefore see a new collection and its ACL groups without a restart. `reload_config()` returns warnings such as shadowed or invalid managed sources. An invalid configuration file keeps the previous configuration, and `paths.db` never changes at run time.
+
+```bash
+local-rag watch                     # foreground, every collection with watch = true
+local-rag watch -c docs code -v     # selected collections, one log line per change
+local-rag watch --once              # one incremental pass and a status file, then exit (cron, CI)
+```
+
+*Table: exit codes of `local-rag watch`.*
+
+| Code | Meaning |
+|---|---|
+| 0 | clean stop, or `--once` without errors |
+| 1 | `--once`: at least one collection failed |
+| 2 | invalid configuration, or not running on Linux |
+| 5 | the account is not an administrator (`security.users`) |
+
+### Limits
+
+- **Platform.** inotify is Linux-only. On other systems, `index --all` on a timer remains the mechanism.
+- **Remote changes.** On NFS, SMB, sshfs, and other FUSE filesystems, latency is bounded by `watch.poll_fallback_s`, not by the debounce. Only the collection root's filesystem is checked: a network mount nested inside a local tree is watched with inotify and misses remote changes.
+- **Watch budget.** One watch per directory. `max_user_watches` is shared by every process of the same user, such as editors, IDEs, and desktop indexers, and the default has scaled with RAM since Linux 5.11. Each watch costs about 1.3 KiB of non-swappable kernel memory on this kernel. "Installation and operations" gives the exact figures and how to raise the limit.
+- **Ignored names.** A real file whose name matches an editor pattern (for example `notes.tmp`) is not reindexed on change. The next full or overflow rescan picks it up.
+- **Concurrent writers.** The watcher, the API's indexing jobs, and the index timer may write to the same database. SQLite serializes them, and `busy_timeout` (30 s) makes a writer wait instead of failing.
+- **Symbolic links.** A symlinked directory inside a root is neither watched nor indexed, as in a full run.
+
+### Measured latency
+
+The integration test `tests/integration/test_engine_watch_cli.py` runs `local-rag watch` as a subprocess on a temporary configuration with the default `debounce_s = 2.0`. It writes a new Markdown file in a new subdirectory, polls the index until the file is present, and then checks that `local-rag search` returns it. It used the same workstation as the measurements below (kernel 6.8, Python 3.14.5, embeddings disabled). Over five saves, the time from the end of the write to the file being searchable was 2.03 to 2.05 s, with a median of 2.05 s. Almost all of it is the debounce window. Event delivery, the batch, and the SQLite commit together took about 50 ms, and the watcher logged `seconds=0.009` for a one-file batch. With embeddings enabled, add the embedding time of the new chunks.
+
 ## Measured results
 
 Environment: GNU/Linux, kernel 6.8, Intel Core i7-1360P (16 logical CPUs), Python 3.14.5, numpy 2.5.3 (system interpreter only; the project virtualenv has no numpy), Ollama 0.6.2.
@@ -13418,6 +13509,8 @@ Environment: GNU/Linux, kernel 6.8, Intel Core i7-1360P (16 logical CPUs), Pytho
 ### Automated tests
 
 - Unit tests (`python3 -m unittest discover -s tests/unit`, stdlib only, no network): the engine adds 50 tests in `tests/unit/test_engine_*.py`. They cover the RRF example of the "Retrieval" chapter, migration, invalidation, model mixing, both search backends, the HTTP clients against a local fake server, every event, ACLs, and AST chunking.
+- Watcher and targeted reindexing: `tests/unit/test_engine_index_paths.py` (13 tests, including equivalence with a full run and vector invalidation) and `tests/unit/test_engine_watcher.py` (28 tests on real inotify: create, modify, delete, atomic save, populated directory, directory move and delete, debounce, editor files, exclusions, simulated overflow, forced polling, `ENOSPC`, network filesystem, registry changes, status file, `sd_notify`).
+- Watcher end to end (`tests/integration/test_engine_watch_cli.py`): `local-rag watch` as a subprocess, `local-rag search`, `--once`, exit code 5, and the `up --background` / `ps` / `down` supervisor.
 - Integration tests (`tests/integration/test_engine_ollama.py`): five tests against Ollama with nomic-embed-text, including `index --all` exit codes and an offline AST-chunker run inside a network namespace.
 - The RRF unit test reproduces the worked example exactly: d1 0.032522, d2 0.032266, d3 0.016129, d4 0.015873.
 
@@ -13493,6 +13586,7 @@ The first lexical-only version was validated on the same workstation with `qwen2
 - **Chunker changes.** Switching `code_chunker` does not re-chunk unchanged files. Remove the collection and index it again.
 - **MCP over HTTP.** The principal is the operating-system user of the server process, not the remote caller identified by its token.
 - **Formats.** Only text files are indexed.
+- **Watcher.** Linux-only; remote changes on network filesystems are seen only by polling. See "Dynamic reindexing (inotify watcher)".
 
 ## Roadmap
 
@@ -14212,7 +14306,9 @@ The server is built on Starlette and uvicorn (the optional `server` extra). Ever
 | JSON API: collections, search, ask (JSON or SSE), source lines | Implemented, tested | `local_rag.api.server` |
 | OpenAI-compatible `/v1/models` and `/v1/chat/completions` (streamed and not) | Implemented, tested with a real Ollama | `local_rag.api.server` |
 | Webchat (vanilla HTML, CSS and JS, no CDN) | Implemented, visually checked | `local_rag/api/static` |
-| Admin UI: status, collections, reindexing, configuration editor | Implemented, visually checked | `local_rag/api/static` |
+| Admin shell: dashboard, sources, index and jobs, search and chat, models and hardware, configuration, watcher, security | Implemented, visually checked | `local_rag/api/static` |
+| Source management without restart (add, edit, reindex, remove, purge) | Implemented, tested end to end | `local_rag.api.sources_admin` |
+| Live admin notifications (SSE) and watcher monitoring | Implemented, tested | `local_rag.api.events` |
 | Prometheus metrics in the standard library | Implemented, tested | `local_rag.metrics` |
 | Per-user tokens and groups | **Not implemented**: one API token and one admin token | — |
 | Tool calling through `/v1/chat/completions` | **Not implemented**: `tools` is ignored | — |
@@ -14342,12 +14438,26 @@ The non-streamed response is a `chat.completion` object. Its `usage` field holds
 |---|---|---|
 | `GET /` | None (static page) | Webchat; disabled by `api.webchat = false` |
 | `GET /admin` | None (static shell, no data) | Admin UI; disabled by `api.admin_ui = false`. Every data call requires the admin token |
-| `GET /static/*` | None | JS, CSS and icon files |
+| `GET /static/*` | None | JS, CSS, logo and icon files; `site.webmanifest` is served as `application/manifest+json` |
+| `GET /favicon.ico` | None | ICO favicon (16, 32 and 48 px), for browsers that request it at the root |
 | `GET /api/v1/admin/config` | Admin | `{path, source, writable, reason, toml}` |
 | `PUT /api/v1/admin/config[?dry_run=1]` | Admin | Raw TOML body, or JSON `{"toml": ...}`; validates, backs up, then writes atomically |
 | `POST /api/v1/admin/index` | Admin | `{collection, path?}`; returns 202 with a job and a `Location` header |
 | `GET /api/v1/admin/index` and `GET /api/v1/admin/index/{job_id}` | Admin | Job list or a single job: `queued`, `running`, `done` or `error`, plus the report |
 | `GET /api/v1/admin/status` | Admin | Health, collections (indexed and declared), LLM, embeddings and reranker state, models listed by the LLM server, recent jobs |
+| `GET /api/v1/admin/sources` | Admin | Every source with its definition, index counters, watcher state and current job; plus `watch`, `warnings`, `sources_file`, `policy` |
+| `POST /api/v1/admin/sources` | Admin | Creates a source and starts its first index job; 201 with `{source, job_id, job, warnings}` and a `Location` header |
+| `PUT /api/v1/admin/sources/{name}` | Admin | Partial update; a change of `path`, `include` or `exclude` starts a reindex. The name cannot change |
+| `DELETE /api/v1/admin/sources/{name}[?purge_index=1]` | Admin | Removes the definition; with `purge_index=1`, the body `{"confirm": "<name>"}` is required and the indexed content is deleted |
+| `POST /api/v1/admin/sources/{name}/reindex` | Admin | 202 with a job |
+| `POST /api/v1/admin/sources/check-path` | Admin | `{path}`; returns `{ok, errors, file_estimate, sandbox_hint}` without writing anything |
+| `POST /api/v1/admin/sources/browse` | Admin | `{path}` (empty: starting point); returns the sub-directories visible to the service, `{path, parent, roots, directories, truncated, selectable, errors, notice}`. File names are never returned |
+| `GET /api/v1/admin/watch` | Admin | Watcher status file, liveness (`up`, `age_s`, `reason`) and per-collection state |
+| `GET /api/v1/admin/events` | Admin | Server-Sent Events stream of notifications; honors `Last-Event-ID`; `?drain=1` returns the backlog and closes |
+| `GET /api/v1/admin/hardware[?refresh=1]` | Admin | CPU, memory, GPU, disk, local LLM servers and clients; cached for 60 s |
+| `GET /api/v1/admin/models/recommend?users=&context=` | Admin | Catalog recommendations per role and fit of the configured models |
+| `GET /api/v1/admin/security` | Admin | Token variables (set or not, never their values), groups, users, source policy, network settings |
+| `GET /api/v1/admin/metrics` | Admin | JSON snapshot of the counters used by the dashboard |
 
 When `path` is omitted, `POST /api/v1/admin/index` uses `collections.<name>.path` from the configuration, or else the root already recorded in the index.
 
@@ -14366,14 +14476,18 @@ Every error uses one JSON shape. It is close to the OpenAI error object, so Open
 |---|---|---|
 | 400 | `invalid_json`, `invalid_parameter` | Malformed body or parameter |
 | 401 | `unauthorized` | Missing or invalid Bearer token (`WWW-Authenticate: Bearer`) |
+| 400 | `confirmation_required` | Purge requested without `{"confirm": "<name>"}` matching the source name |
 | 403 | `forbidden`, `admin_disabled`, `access_denied`, `invalid_origin` | Role, ACL or origin refused |
-| 404 | `not_found`, `model_not_found` | Unknown route, file, job or model |
+| 404 | `not_found`, `model_not_found` | Unknown route, file, job, source or model |
 | 409 | `config_not_writable`, `config_not_designated`, `job_running` | Server-side state prevents the action |
+| 409 | `source_exists`, `source_read_only` | Source name already used, or source defined in `config.toml` (`managed_by = "config"`) |
 | 413 | `payload_too_large` | Body larger than `api.max_body_bytes` |
 | 421 | `invalid_host` | `Host` header not allowed (DNS rebinding) |
 | 422 | `invalid_config` | Configuration refused; `details.errors` and `details.warnings` list the reasons |
+| 422 | `invalid_source` | Source refused by the policy; `details.errors` lists the messages and `details.fields` maps them to form fields |
 | 429 | `rate_limited` | Rate limit reached; `Retry-After` header |
 | 502 | `llm_unavailable` | LLM server unreachable or in error |
+| 503 | `catalog_unavailable` | Model catalog could not be loaded for `models/recommend` |
 
 ## Examples with curl
 
@@ -14405,6 +14519,15 @@ curl -s -X PUT -H "Authorization: Bearer $LOCAL_RAG_ADMIN_TOKEN" -H 'Content-Typ
      --data-binary @config.toml "$BASE/api/v1/admin/config?dry_run=1"
 curl -s -X POST -H "Authorization: Bearer $LOCAL_RAG_ADMIN_TOKEN" -H 'Content-Type: application/json' \
      -d '{"collection": "docs"}' $BASE/api/v1/admin/index
+
+# sources (admin token)
+ADM=(-H "Authorization: Bearer $LOCAL_RAG_ADMIN_TOKEN" -H 'Content-Type: application/json')
+curl -s "${ADM[@]}" -d '{"path": "/srv/docs/wiki"}' $BASE/api/v1/admin/sources/check-path
+curl -s "${ADM[@]}" -d '{"name": "wiki", "path": "/srv/docs/wiki", "groups": ["ops"],
+     "include": ["*.md"], "watch": true}' $BASE/api/v1/admin/sources
+curl -s -X PUT "${ADM[@]}" -d '{"exclude": ["drafts/**"]}' $BASE/api/v1/admin/sources/wiki
+curl -s -X DELETE "${ADM[@]}" -d '{"confirm": "wiki"}' "$BASE/api/v1/admin/sources/wiki?purge_index=1"
+curl -sN -H "Authorization: Bearer $LOCAL_RAG_ADMIN_TOKEN" $BASE/api/v1/admin/events
 ```
 
 ## Client configuration for RAG-as-a-model
@@ -14472,12 +14595,112 @@ The webchat is a static page built from `index.html`, `common.js`, `app.js` and 
 
 ## Admin UI
 
-The admin UI (`/admin`) asks for `LOCAL_RAG_ADMIN_TOKEN` and then shows:
+### Shell layout
 
-- status cards for the index, the LLM, the embeddings and the reranker: enabled or disabled, reachable or not, model, URL with any credentials stripped, and probe latency;
-- the models listed by the LLM server, with the configured model marked;
-- the collections, indexed or only declared, with a **Reindex** button that starts a background job and a job list refreshed while jobs run;
-- a TOML editor with **Validate** (dry run) and **Save** buttons; server-side errors and warnings appear below the editor.
+The admin UI (`/admin`) is a full-screen application shell. It asks for `LOCAL_RAG_ADMIN_TOKEN`, keeps it in `sessionStorage`, and never stores data in `localStorage`. The visual design is specific to local-rag. The logo mark (`static/brand/mark.svg`) appears in the notification bar, on the sign-in screen, in the About dialog and in the webchat header; the "local-rag" wordmark next to it is HTML text whose color follows the theme. Both pages declare the SVG and ICO favicons, an Apple touch icon, the web app manifest and a light and a dark `theme-color`.
+
+```mermaid
+flowchart TB
+    subgraph TOP["Notification bar (top)"]
+        T1["Product and app title"] --- T2["Global search (Ctrl+K)"] --- T3["Bell, unread count"] --- T4["Clock, theme, sign out"]
+    end
+    subgraph MID["Workspace"]
+        D["Dock: one launcher per app (left rail, bottom dock on phones)"] --- W1["Pane 1: tabbed apps"]
+        W1 ---|"resizable splitter"| W2["Pane 2: optional, desktop only"]
+    end
+    subgraph BOT["Status bar (bottom)"]
+        B1["API, LLM, embeddings, reranker"] --- B2["Watcher, index, jobs"] --- B3["Version, live connection"]
+    end
+    TOP --> MID --> BOT
+    NC["Notification center (slide-in panel)"] -.->|"opened by the bell"| TOP
+```
+*Figure: layout of the admin shell. The status bar items open the matching app; the bell opens the notification center.*
+
+*Table: shell regions.*
+
+| Region | Content |
+|---|---|
+| Notification bar | Product name, active app, global search (runs `/api/v1/search` in the Search & Chat app), bell with unread count, clock, light or dark theme, sign out. Toasts appear under it |
+| Dock | Eight launchers with their own inline SVG icons; `Alt+1` to `Alt+9` open them |
+| Workspace | On screens of 960 px and wider, two panes side by side with a draggable or keyboard-driven splitter; each pane holds tabs. The layout is kept in `sessionStorage`. Tablets use one pane; phones (600 px and below) show one app at a time and move the dock to the bottom |
+| Status bar | API, LLM model and latency, embeddings, reranker, watcher mode and pending paths, index size and age, running jobs, version, event-stream state |
+| Notification center | History of the admin events, mark as read, clear |
+| About dialog | Opened from the logo in the notification bar or the **About** launcher at the bottom of the dock: logo, version, server uptime, number of collections |
+
+*Table: admin apps.*
+
+| App | Content |
+|---|---|
+| Dashboard | KPI tiles (documents, chunks, collections, questions per hour, LLM error rate, watcher) with sparklines sampled every 5 s since page load, services, recent notifications, recent jobs |
+| Sources | Table of sources with index and watcher state; add, edit, reindex and remove dialogs (see [Managing sources](#managing-sources)) |
+| Index & jobs | Indexed collections with **Reindex** and **Purge**, and the job history with reports |
+| Search & Chat | Ask (streamed answer with citations) or raw search, retrieval mode, collection filter; it reuses the webchat component from `common.js` |
+| Models & hardware | Detected hardware, local LLM servers and protocols, compatible clients, fit of the configured models, catalog recommendations |
+| Configuration | TOML editor with **Validate** and **Save** |
+| Watcher | Liveness, heartbeat, inotify watch usage, guidance for down, polling or error states, per-collection table |
+| Security | Token variables (set or not), groups, users, source policy, network settings. Read-only |
+
+Polling stops while the tab is hidden. Keyboard support: `Ctrl+K` focuses the search, `Esc` closes dialogs and the notification center, and the arrow keys move between tabs. Animations are disabled under `prefers-reduced-motion`.
+
+### Live notifications
+
+`GET /api/v1/admin/events` streams notifications as Server-Sent Events. `EventSource` cannot send an `Authorization` header, so the page reads the stream with `fetch` and sends `Last-Event-ID` when it reconnects. Each event looks like this:
+
+```text
+id: 42
+event: notification
+data: {"id": 42, "ts": 1797671354.7, "level": "success", "source": "index", "title": "Indexing of wiki finished", "message": "12 indexed, 0 deleted", "link_app": "index"}
+```
+
+The server keeps the last 200 events in a ring buffer and sends a comment line every 15 s as a heartbeat. Events come from index jobs, source changes, configuration saves, LLM, embedding and reranker errors (throttled), and from the watcher. A background task reads the watcher status file every 2 s and publishes up and down transitions, mode changes, new errors and the number of files that the watcher indexed. A client whose `Last-Event-ID` is larger than the newest server id (the server restarted) receives the whole buffer again.
+
+### Managing sources
+
+A source is a named directory with its access groups, include and exclude globs, a watch flag, an optional schedule and a description. Sources created from the admin UI are stored in the managed sources file (`paths.sources_file`), not in `config.toml`, and are tagged `managed_by = "admin"`. Sources declared in `config.toml` appear with a lock badge: they are read-only in the UI, and the API answers `409 source_read_only`. Every change is applied without a restart: the server reloads the configuration of its `RagService`, and the watcher service detects the changed file and starts or stops watching the directory.
+
+```mermaid
+sequenceDiagram
+    participant A as "Admin (browser)"
+    participant S as "local-rag serve"
+    participant F as "Managed sources file"
+    participant J as "Index job"
+    participant W as "local-rag watch"
+    A->>S: "POST /sources/check-path {path}"
+    S-->>A: "{ok, errors, file_estimate, sandbox_hint}"
+    A->>S: "POST /sources {name, path, groups, include, watch}"
+    S->>S: "policy check (source_roots, denied paths)"
+    S->>F: "atomic write"
+    S->>S: "reload_config()"
+    S->>J: "index the new collection"
+    S-->>A: "201 {source, job_id}"
+    J-->>S: "job done"
+    S-->>A: "SSE: Indexing of the source finished"
+    W->>F: "detects the changed file"
+    W->>W: "adds inotify watches for the new directory"
+    Note over W: "a file created later is indexed after watch.debounce_s"
+    W-->>S: "status file: files_indexed grows"
+    S-->>A: "SSE: N files indexed"
+```
+*Figure: adding a source from the admin UI, from the path check to the first files picked up by the watcher.*
+
+The workflow in the Sources app:
+
+1. **Add source** opens a form. **Browse** opens a directory chooser and fills in the path; it lists what the service itself can see, inside the source policy, so in a container only the mounted directories appear. **Check path** calls `check-path`, which validates the path against the policy and counts files (at most 20,000 entries or 2 s, symbolic links not followed).
+2. **Save** writes the managed file and starts the first index job. Field errors appear inline under each field (`details.fields` of the `invalid_source` error).
+3. **Edit** changes any field except the name. A change of `path`, `include` or `exclude` starts a reindex.
+4. **Reindex** starts a job for one source.
+5. **Remove** deletes the definition and keeps the indexed content by default. **Also delete the indexed content** requires typing the source name; the API needs `?purge_index=1` and `{"confirm": "<name>"}`. A purge is refused with `409 job_running` while a job runs on that source.
+
+*Table: security controls on source management.*
+
+| Control | Rule |
+|---|---|
+| Authentication | Admin token only, with the same Host, Origin and body-size checks as the other admin routes |
+| Source policy | `security.source_roots` (when set, the path must be inside one root) and `security.denied_source_paths` plus the index directory |
+| Service visibility | The path is checked as the service account sees it; a path that only the admin user can read is rejected |
+| Sandbox hint | For a path under `/home`, `/root` or `/run/user` that the service cannot see, `check-path` returns a systemd drop-in with `ProtectHome=tmpfs` and `BindReadOnlyPaths=<path>` for the four units, plus `setfacl` commands for the `local-rag` group. The server never applies them |
+| Purge confirmation | Typed source name in the UI and `{"confirm": "<name>"}` in the API |
+| Read-only definitions | Sources from `config.toml` cannot be changed or removed through the API |
 
 The configuration editor applies this pipeline:
 
@@ -14488,7 +14711,7 @@ The configuration editor applies this pipeline:
 5. back up the current file as `config.toml.<UTC timestamp>.bak`, in the same directory;
 6. write a temporary file in the same directory, call `fsync`, keep the original file mode, then call `os.replace`.
 
-The target file is the one given by `--config`, or else `$LOCAL_RAG_CONFIG`. Without either, writing is refused with `config_not_designated`. Before any write, the server checks its permission on the directory and on the file. Under a system installation, `/etc/local-rag` is not writable by the service account, so the UI shows the file as read-only and the API returns `config_not_writable` with an explicit message. The server never tries to work around this. A saved configuration takes effect after a service restart; the response says so with `restart_required: true`.
+The target file is the one given by `--config`, or else `$LOCAL_RAG_CONFIG`. Without either, writing is refused with `config_not_designated`. Before any write, the server checks its permission on the directory and on the file. Under a system installation, `/etc/local-rag` is not writable by the service account, so the UI shows the file as read-only and the API returns `config_not_writable` with an explicit message. The server never tries to work around this. `local-rag serve` builds its `RagService` with the list of configuration files it loaded, so a saved file that is part of that list is reloaded at once: retrieval, LLM, embeddings, reranker and collections apply without a restart, and the response holds `applied: true` and `restart_required: false`. The listener settings (`api.*`) and `paths.db` are read at startup only; when they change, the response holds `restart_required: true`.
 
 ## Security model
 
@@ -14510,7 +14733,7 @@ The target file is the one given by `--config`, or else `$LOCAL_RAG_CONFIG`. Wit
 
 Every response carries:
 
-- `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+- `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`;
 - `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin` and a restrictive `Permissions-Policy`;
 - `Cache-Control: no-store` on the API, health and metrics routes.
@@ -14529,7 +14752,7 @@ The `TokenRegistry` class is the only place that maps tokens to principals. The 
 
 ## Metrics
 
-`/metrics` uses the Prometheus text format 0.0.4, generated with the standard library only. The registry subscribes to the `RagService` events (`retrieval`, `llm`, `llm_error`, `truncation_suspected`, `no_sources`, `index`) and instruments every HTTP request.
+`/metrics` uses the Prometheus text format 0.0.4, generated with the standard library only. The `local_rag_watch_*` gauges are read from the watcher status file at each scrape; when the file is missing, only `local_rag_watch_up 0` is exported. The registry subscribes to the `RagService` events (`retrieval`, `llm`, `llm_error`, `truncation_suspected`, `no_sources`, `index`) and instruments every HTTP request.
 
 *Table: exposed metrics (names frozen by the contract).*
 
@@ -14547,6 +14770,12 @@ The `TokenRegistry` class is the only place that maps tokens to principals. The 
 | `local_rag_index_chunks` | gauge | `collection` | Read from the index at each scrape |
 | `local_rag_index_files` | gauge | `collection` | Read from the index at each scrape |
 | `local_rag_index_last_success_timestamp_seconds` | gauge | `collection` | `index` event and admin jobs |
+| `local_rag_watch_up` | gauge | — | 1 when the watcher status file has a heartbeat younger than 3 × `watch.heartbeat_s`, otherwise 0 (also 0 when the file is missing) |
+| `local_rag_watch_heartbeat_timestamp_seconds` | gauge | — | `heartbeat_at` of the status file; no series when the file is missing |
+| `local_rag_watch_watched_directories` | gauge | `collection` | Directories under inotify watch |
+| `local_rag_watch_pending_paths` | gauge | `collection` | Changed paths waiting for the debounce delay |
+| `local_rag_watch_last_event_timestamp_seconds` | gauge | `collection` | Last file system event |
+| `local_rag_watch_mode` | gauge | `collection`, `mode` | 1 for the current mode among `inotify`, `poll`, `disabled`, `error`, 0 for the others |
 
 The `route` label is the route template, such as `/api/v1/admin/index/{job_id:str}` or `/static`. Unknown paths become `unmatched`, which keeps label cardinality bounded. Event-based metrics only move when the engine emits the matching events; the event contract belongs to the engine.
 
@@ -14574,7 +14803,10 @@ The server reads the `api` section and these extra keys. The extra keys are not 
 - **No usage in streams.** Streamed chat completions carry no `usage`, because the facade stream does not expose token counts.
 - **Rate limiting.** The limiter is in memory and per process; it resets on restart and is not shared across instances. Behind a proxy, per-IP accuracy depends on the proxy's `X-Forwarded-For`.
 - **Stop button.** Stopping a stream closes the HTTP connection. The thread that reads the LLM stream stops at the next fragment; the LLM server may finish the current generation on its side.
-- **Restart required.** A configuration saved from the admin UI takes effect only after a restart.
+- **Restart required for the listener.** Changes to `api.*` and `paths.db` take effect only after a restart; other sections are reloaded live.
+- **Dashboard history.** Sparklines and the questions-per-hour rate are computed in the browser from samples taken since the page was loaded; the rate needs at least 60 s of samples. The server keeps no time series: use Prometheus for history.
+- **Job progress.** Index jobs report no percentage; the UI shows an indeterminate progress bar until the report arrives.
+- **Hardware probe.** `GET /api/v1/admin/hardware` probes the usual local LLM server ports on loopback; the result is cached for 60 s.
 - **Admin page shell.** `/admin` serves its static shell without authentication. The page holds no data: every data call requires the admin token.
 - **Readiness probe.** `/readyz` checks only that the LLM server lists models; it does not run any inference.
 
@@ -14584,6 +14816,38 @@ The server reads the `api` section and these extra keys. The extra keys are not 
 This chapter explains how to install, run, update, back up and remove the platform on a GNU/Linux host. It covers the `install.sh` installer, the hardened systemd units, the Ansible roles, backups, the reverse proxy and the day-to-day procedures. Monitoring (metrics, alerts, dashboard and incident runbooks) is covered in the next chapter.
 
 Every artifact described here lives in the repository: `install.sh` at the root, and the rest under `deploy/`. Locations, ports and secret names follow the interface contract (`docs/architecture/CONTRACTS.md`, sections 1, 2 and 4). The validation results quoted in this chapter come from runs made on 2026-12-18, listed in the section "Validation performed".
+
+## Quick start: portable install in a directory
+
+The portable mode installs the whole platform in one directory, without root and without systemd, and writes nothing outside that directory. It suits a workstation, a trial, or a removable disk; for a server, prefer the system install described below.
+
+```bash
+./install.sh --portable ~/rag --sources ~/projects/doc,~/notes          # plan only (dry run)
+./install.sh --portable ~/rag --sources ~/projects/doc,~/notes --yes    # install
+~/rag/bin/local-rag up                  # API, web chat, admin UI and file watcher, in the foreground
+~/rag/bin/local-rag token admin         # prints the admin token (on purpose, with a warning)
+```
+
+Then open `http://127.0.0.1:8780/admin` and paste the token. `up --background` detaches the supervisor (PID file in `data/run/`, logs in `data/logs/`), `down` stops it, and `ps` lists its processes.
+
+*Table: Content of a portable install directory.*
+
+| Path | Content |
+|---|---|
+| `.venv/` | Virtual environment with the `server` and `mcp` extras, built from the source tree or a `--wheelhouse` |
+| `config.toml` | Configuration with absolute paths under the directory (0600) |
+| `secrets.env` | Generated API, admin and MCP tokens (0600), never printed by the installer, never overwritten |
+| `data/` | Index, `sources.toml`, `watch-status.json`, backups, grammars |
+| `bin/local-rag` | POSIX wrapper: loads `secrets.env`, sets `LOCAL_RAG_CONFIG`, runs the venv's `local-rag` |
+| `README.txt`, `.local-rag-portable` | Three-line start guide, and the marker that identifies the directory |
+
+Behavior:
+
+- **Containment.** The package is built from a copy of the source tree under the directory, with `TMPDIR` pointing there and the pip cache disabled, so neither the home directory, `/tmp`, nor the source tree receive files. `tests/integration/test_deploy_portable.py` checks it with empty `HOME`, `XDG_*` and `TMPDIR` directories.
+- **LLM and embeddings.** The configuration points to Ollama at `http://127.0.0.1:11434/v1`. Vector search (`embeddings.enabled`) is turned on with `bge-m3` only when the local Ollama already lists that model (`GET /api/tags`); otherwise it stays off with a comment explaining how to enable it. Nothing is downloaded.
+- **Sources.** `--sources` registers each directory through the same validation as the admin UI; the collection name is derived from the directory name. More sources can be added later from the admin UI. The install directory itself is a denied source path, so `secrets.env` can never be indexed.
+- **Idempotence.** A second run keeps the configuration, secrets and sources, and reinstalls the package from the current source tree.
+- **Removal.** `--portable DIR --uninstall --yes` deletes the directory, index and secrets included, only if it carries the `.local-rag-portable` marker. The installer also refuses to install into a non-empty directory without that marker, and refuses `/`, top-level system directories and `$HOME` itself.
 
 ## Requirements
 
@@ -14635,9 +14899,9 @@ The layout is fixed by the interface contract. The same paths appear in the unit
 | Backup script | `/opt/local-rag/bin/local-rag-backup` | `~/.local/share/local-rag/bin/local-rag-backup` |
 | Configuration | `/etc/local-rag/config.toml` (0640 root:local-rag) | `~/.config/local-rag/config.toml` (0600) |
 | Secrets | `/etc/local-rag/secrets.env` (0600 root:root) | `~/.config/local-rag/secrets.env` (0600) |
-| Data | `/var/lib/local-rag/` (`index.db`, `backups/`, `grammars/`) | `~/.local/share/local-rag/` |
+| Data | `/var/lib/local-rag/` (`index.db`, `sources.toml`, `watch-status.json`, `backups/`, `grammars/`) | `~/.local/share/local-rag/` |
 | Units | `/etc/systemd/system/` | `~/.config/systemd/user/` |
-| Logs | journald (`local-rag-api`, `local-rag-mcp`, `local-rag-index`) | user journal |
+| Logs | journald (`local-rag-api`, `local-rag-mcp`, `local-rag-index`, `local-rag-watch`) | user journal |
 
 ```mermaid
 flowchart LR
@@ -14646,6 +14910,8 @@ flowchart LR
         API["local-rag-api.service<br/>127.0.0.1:8780"]
         MCP["local-rag-mcp.service<br/>127.0.0.1:8765/mcp"]
         IDX["local-rag-index.timer<br/>daily reindexing"]
+        WATCH["local-rag-watch.service<br/>inotify watcher"]
+        SRC["Source trees<br/>/srv, /home via drop-in"]
         BCK["local-rag-backup.timer<br/>daily backup"]
         DB[("/var/lib/local-rag/index.db")]
         CFG["/etc/local-rag<br/>config.toml and secrets.env"]
@@ -14658,6 +14924,8 @@ flowchart LR
     API --> DB
     MCP --> DB
     IDX --> DB
+    SRC -.->|"inotify events or polling"| WATCH
+    WATCH -->|"reindex changed paths"| DB
     BCK -->|"SQLite online backup"| DB
     API --> LLM
     CFG -.->|"EnvironmentFile and LOCAL_RAG_CONFIG"| API
@@ -14703,12 +14971,14 @@ flowchart TD
 |---|---|
 | `--system` | System install (root): contract paths, `local-rag` account without a login shell, system units |
 | `--user` | User install: XDG paths, `systemctl --user` units; refused as root |
+| `--portable DIR` | Self-contained install in `DIR`, no root, no systemd (see "Quick start: portable install in a directory"); refused as root |
+| `--sources LIST` | Portable mode: comma-separated source directories registered at install time |
 | `--yes` | Apply the plan (default: dry run) |
 | `--extras LIST` | `mcp`, `server`, `code`, `all` (default `server,mcp`) |
 | `--wheelhouse DIR` | Offline: `pip install --no-index --find-links DIR` |
 | `--with-grammars LIST` | Opt-in download of tree-sitter grammars (needs `code` and GitHub access) |
 | `--no-services` | Do not install or enable units |
-| `--uninstall` | Remove code, venv and units; keep configuration, secrets and data |
+| `--uninstall` | Remove code, venv and units; keep configuration, secrets and data. With `--portable`: delete `DIR` |
 | `--purge` | Also delete configuration, secrets, data and the account (typed confirmation) |
 | `--yes-really-purge` | Confirm `--purge` without a terminal |
 | `--llm-help` | Print the official Ollama, llama.cpp and vLLM instructions |
@@ -14721,7 +14991,7 @@ flowchart TD
 | 1 | A command failed |
 | 2 | Usage error |
 | 3 | Unsupported distribution or no Python 3.11+ |
-| 4 | Root required (`--system --yes`) or forbidden (`--user`) |
+| 4 | Root required (`--system --yes`) or forbidden (`--user`, `--portable`) |
 | 5 | Purge not confirmed |
 | 6 | `pip install` failed |
 | 7 | systemd step failed |
@@ -14797,6 +15067,7 @@ To read a token, for example to configure a client: `sudo grep LOCAL_RAG_API_TOK
 | `local-rag-mcp.service` | `exec` | `local-rag mcp --transport streamable-http --host 127.0.0.1 --port 8765` |
 | `local-rag-index.service` | `oneshot` | `local-rag index --all` (`Nice=10`, idle I/O) |
 | `local-rag-index.timer` | timer | daily at 02:30, `RandomizedDelaySec=30m`, `Persistent=true` |
+| `local-rag-watch.service` | `notify` | `local-rag watch` (`Nice=5`, idle I/O, `WatchdogSec=60`) |
 | `local-rag-backup.service` | `oneshot` | `local-rag-backup backup --keep 7` |
 | `local-rag-backup.timer` | timer | daily at 04:00, `RandomizedDelaySec=15m` |
 
@@ -14804,14 +15075,14 @@ The services run as `local-rag:local-rag` with `LOCAL_RAG_CONFIG=/etc/local-rag/
 
 - **File system**: `ProtectSystem=strict` with `ReadWritePaths=/var/lib/local-rag` (the only writable tree), `ProtectHome=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`, `UMask=0027`.
 - **Privileges**: `NoNewPrivileges=yes`, empty `CapabilityBoundingSet=` and `AmbientCapabilities=`, `PrivateUsers=yes`, `RestrictSUIDSGID=yes`, `RemoveIPC=yes`.
-- **Kernel**: `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs`, `ProtectControlGroups`, `ProtectClock`, `ProtectHostname`, `ProtectProc=invisible`, `ProcSubset=pid`.
+- **Kernel**: `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs`, `ProtectControlGroups`, `ProtectClock`, `ProtectHostname`, `ProtectProc=invisible`, `ProcSubset=pid` (except for the watcher, see "File watcher").
 - **System calls and network**: `SystemCallFilter=@system-service` minus `@privileged @resources`, `SystemCallArchitectures=native`, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, `RestrictNamespaces=yes`, `RestrictRealtime=yes`, `LockPersonality=yes`, `MemoryDenyWriteExecute=yes`.
 
 `MemoryDenyWriteExecute=yes` forbids writable and executable memory. The API and MCP processes do not need it. If an extension that generates code at run time is ever loaded in-process, remove the option with a drop-in rather than editing the unit.
 
 ### Reading sources outside /srv
 
-With `ProtectSystem=strict`, `/srv` and `/opt` stay readable, while `/home` is hidden. The drop-in `deploy/systemd/dropins/10-read-sources.conf` replaces `/home` with an empty tmpfs (`ProtectHome=tmpfs`) and mounts only the required subtree read-only (`BindReadOnlyPaths=`). The account also needs Unix read permission, granted for example with `setfacl -R -m g:local-rag:rX` on the tree and `setfacl -m g:local-rag:x` on each parent directory. Install the drop-in for the index service, and for the API and MCP services, which read the quoted lines.
+With `ProtectSystem=strict`, `/srv` and `/opt` stay readable, while `/home` is hidden. The drop-in `deploy/systemd/dropins/10-read-sources.conf` replaces `/home` with an empty tmpfs (`ProtectHome=tmpfs`) and mounts only the required subtree read-only (`BindReadOnlyPaths=`). The account also needs Unix read permission, granted for example with `setfacl -R -m g:local-rag:rX` on the tree and `setfacl -m g:local-rag:x` on each parent directory. Install the drop-in for the index service and the watcher (`local-rag-watch.service.d/`), which read and watch the files, and for the API and MCP services, which read the quoted lines. Without it, the watcher cannot see the tree either: the collection is not watched until the drop-in and the ACL are in place.
 
 ### Exposure score
 
@@ -14827,6 +15098,111 @@ With `ProtectSystem=strict`, `/srv` and `/opt` stay readable, while `/home` is h
 | `local-rag-backup.service` | 1.2 OK | 1.1 OK |
 
 The offline score only reads the unit file; a running unit can be measured with `systemd-analyze security local-rag-api.service`.
+
+## File watcher
+
+`local-rag-watch.service` runs `local-rag watch`, which keeps the index in step with the source trees between two timer runs. It watches every collection that has `watch = true` (the default), including collections added from the admin UI at run time, and reindexes only the paths that changed. The daily `local-rag-index.timer` stays in place as a safety net.
+
+```mermaid
+flowchart LR
+    FS["Source trees"] -->|"inotify events"| W["local-rag watch"]
+    FS -.->|"walk every poll_fallback_s<br/>network or FUSE filesystem"| W
+    REG["sources.toml and config.toml"] -->|"reload on change"| W
+    W -->|"debounce, batch"| IDX["Incremental reindexing<br/>index.db"]
+    W -->|"every heartbeat_s"| ST["watch-status.json"]
+    ST --> API["local-rag-api<br/>/api/v1/admin/watch and /metrics"]
+    W -->|"READY=1, WATCHDOG=1"| SD["systemd"]
+```
+*Figure: Data flow of the file watcher. The API reads the status file; the watcher has no network listener.*
+
+How it works, as described in the contract (`CONTRACTS.md`, section 2.1):
+
+- Linux inotify through `ctypes`, recursively: one watch per directory, added as directories appear. Inotify is not recursive by itself, so every subdirectory needs its own watch, as the [inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html) man page explains.
+- Events are debounced (`watch.debounce_s`, 2 s) and grouped into batches of at most `watch.max_batch` paths. An event-queue overflow (`IN_Q_OVERFLOW`) loses events, so the watcher answers it with an incremental rescan of the collection.
+- At startup, an incremental rescan of each collection (`watch.rescan_on_start`) catches the changes made while the watcher was stopped.
+- Registry changes (a source added, edited or removed in the admin UI) are applied without a restart. Removing a collection stops watching it; deleting its indexed content is a separate administrative action.
+
+### Operating the unit
+
+`install.sh` (system and user modes, unless `--no-services`) and the Ansible role (`local_rag_watch_enabled: true`) enable and start it. It is `Type=notify`: `systemctl start` returns once the watches are set up (`READY=1`), and systemd restarts the process if it stops sending `WATCHDOG=1` for `WatchdogSec=60`. `RestartPreventExitStatus=2 5` avoids a restart loop on a configuration error (exit code 2) or an access refusal (5: `security.users` is set without `[security.users.local-rag] admin = true`).
+
+```bash
+systemctl status local-rag-watch                 # state, and the STATUS= line set by the watcher
+journalctl -u local-rag-watch -f                 # logfmt lines, identifier local-rag-watch
+systemctl disable --now local-rag-watch          # timer-only reindexing
+systemctl enable --now local-rag-watch
+systemctl --user status local-rag-watch          # user install
+```
+
+To exclude one collection without stopping the service, set `watch = false` on it. `watch.enabled = false` disables the watcher entirely.
+
+### Status file
+
+The watcher rewrites `/var/lib/local-rag/watch-status.json` (`watch.status_file`) atomically every `watch.heartbeat_s` (15 s). The API serves it at `GET /api/v1/admin/watch`, the admin UI shows it, and the `local_rag_watch_*` metrics are derived from it (next chapter).
+
+*Table: Main fields of watch-status.json.*
+
+| Field | Meaning |
+|---|---|
+| `pid`, `started_at`, `heartbeat_at` | Process and liveness; the watcher counts as down after three missed heartbeats |
+| `inotify.max_user_watches`, `inotify.watches_used` | Kernel limit, as read from `/proc/sys`, and watches held by the watcher |
+| `collections.<name>.mode` | `inotify`, `poll`, `disabled` or `error` |
+| `collections.<name>.watched_dirs`, `pending` | Watched directories, paths waiting to be indexed |
+| `collections.<name>.last_event_at`, `last_index_at`, `last_index_ok`, `last_error` | Last event and last batch result |
+| `collections.<name>.files_indexed`, `files_deleted` | Counters since the start |
+
+```bash
+sudo python3 -m json.tool /var/lib/local-rag/watch-status.json
+```
+
+### inotify limits and fs.inotify.max_user_watches
+
+The kernel limits inotify per real user ID. The limits are in `/proc/sys/fs/inotify/`, described in [proc_sys_fs_inotify(5)](https://man7.org/linux/man-pages/man5/proc_sys_fs_inotify.5.html). They are shared by every process of the account, which matters in a user install, where editors, IDEs and desktop indexers draw on the same budget.
+
+*Table: inotify limits and their kernel defaults (source: fs/notify/inotify/inotify_user.c).*
+
+| File | Limits | Default |
+|---|---|---|
+| `max_user_watches` | Watches per user, so watched directories | 1% of low memory divided by the cost of a watch, within [8192, 1048576], since Linux 5.11; 8192 before |
+| `max_user_instances` | inotify instances per user | 128 |
+| `max_queued_events` | Queued events per instance before `IN_Q_OVERFLOW` | 16384 |
+
+The default for `max_user_watches` comes from `inotify_user_setup()` in [`fs/notify/inotify/inotify_user.c`](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/fs/notify/inotify/inotify_user.c?h=v5.11): "Allow up to 1% of addressable memory to be allocated for inotify watches (per user) limited to the range [8192, 1048576]". The change is commit [92890123749b](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=92890123749bafc317bbfacbe0a62ce08d78efb7), "inotify: Increase default inotify.max_user_watches limit to 1048576", first released in Linux 5.11 (the v5.10 source still has the fixed 8192). Its message notes that a 64-bit host with 128 GB of memory or more will likely get the maximum. Distributions often override the default with a sysctl file: on the Ubuntu 22.04.5 host used for this work, `/etc/sysctl.conf` sets 524288 and `/usr/lib/sysctl.d/30-tracker.conf` sets 65536. Always read the effective value rather than assume the default.
+
+**Memory cost.** The kernel sizes the default with `INOTIFY_WATCH_COST`, defined as `sizeof(struct inotify_inode_mark) + 2 * sizeof(struct inode)`; its comment explains that a watch allocates a mark and pins the watched inode in memory. On the Ubuntu 6.8.0 x86_64 kernel of this host, the BTF type information (`bpftool btf dump file /sys/kernel/btf/vmlinux`) gives 80 bytes for `inotify_inode_mark` and 632 bytes for `inode`, so 1344 bytes per watch: about 1.3 GiB of kernel memory, which cannot be swapped, for 1,048,576 watches, and 128 MiB for 100,000. The structure sizes vary with the kernel version and configuration; this is an upper estimate used by the kernel, not a measurement of a running system.
+
+Check the limit and the usage:
+
+```bash
+cat /proc/sys/fs/inotify/max_user_watches
+find /proc/[0-9]*/fdinfo -type f 2>/dev/null | xargs grep -c '^inotify' 2>/dev/null \
+    | awk -F: '$2 > 0 {n += $2} END {print n + 0}'       # watches of the processes you can read (root: all)
+find /srv/local-rag/docs -type d | wc -l                 # watches needed by one collection
+```
+
+Raise it with a sysctl file, which applies now and at every boot:
+
+```bash
+echo 'fs.inotify.max_user_watches = 524288' | sudo tee /etc/sysctl.d/90-local-rag-inotify.conf
+sudo sysctl --load /etc/sysctl.d/90-local-rag-inotify.conf
+sudo systemctl restart local-rag-watch
+```
+
+With Ansible, set `local_rag_inotify_max_user_watches` (default 0: the kernel setting is left untouched). A positive value writes the same file and loads it; setting the variable back to 0 removes the file, and the running value stays in effect until the next boot. The role uses only `ansible.builtin` modules and the `sysctl` command, so it needs no extra collection. `install.sh` never changes kernel settings.
+
+When the limit is reached, `inotify_add_watch()` fails with `ENOSPC` and the watcher switches the collection to polling instead of watching part of the tree; the `LocalRagWatcherPollingFallback` alert reports it.
+
+### Network and FUSE filesystems
+
+inotify "does not catch remote events that occur on network filesystems" ([inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html), Caveats): a file written on another NFS client produces no event. The watcher reads `/proc/self/mountinfo` and polls collections on NFS, CIFS/SMB, sshfs and any `fuse.*` filesystem: it walks the tree every `watch.poll_fallback_s` (300 s) and reindexes what changed. Polling reads every directory entry at each pass, so keep the interval long for large remote trees, and keep `watch.poll_fallback_s` above the time a walk takes.
+
+### Sandbox for sources under /home
+
+The watcher has the same sandbox as the index service. Sources under `/home` need the read-sources drop-in for `local-rag-watch.service` (see "Reading sources outside /srv"), plus the ACL. Otherwise the tree is invisible to the watcher: check the collection's `mode` and `last_error` in the status file; the `LocalRagWatcherCollectionError` alert fires when the mode stays `error`.
+
+### Sandbox exception: ProcSubset
+
+The watcher unit carries the same hardening as `local-rag-index.service`, with one difference: it does not set `ProcSubset=pid`. With `pid`, "all files and directories not directly associated with process management and introspection are made invisible" in `/proc` ([systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)), which includes `/proc/sys`, and the watcher reads `/proc/sys/fs/inotify/max_user_watches` to report the limit and to anticipate exhaustion. Without that file, it can only detect exhaustion when `inotify_add_watch()` returns `ENOSPC`. The impact is small: `ProtectKernelTunables=yes` keeps `/proc/sys` read-only, and `ProtectProc=invisible` still hides other processes. `/proc/self/mountinfo` belongs to the process and is visible in both cases. The user unit is not concerned: `ProcSubset=` is only available to system services. The watcher needs no extra system call group: `inotify_init1`, `inotify_add_watch` and `inotify_rm_watch` belong to `@file-system`, which `@system-service` includes (`systemd-analyze syscall-filter @file-system`), and it uses no `ctypes` callback, so `MemoryDenyWriteExecute=yes` stays.
 
 ## Deployment with Ansible
 
@@ -14848,7 +15224,10 @@ The `local_rag` role:
 - renders `config.toml` from `templates/config.toml.j2` and validates it with `load_config` before replacing the file (`validate:`); the previous version is kept (`backup: true`);
 - writes `secrets.env` from `local_rag_secrets` (ansible-vault) with `no_log: true`, or generates it on the host once when the variable is empty;
 - downloads the grammars listed in `local_rag_grammars` (opt-in) and only the missing ones;
-- installs the units and, unless `local_rag_manage_services: false`, reloads systemd and enables them. Handlers restart the API and MCP services when the package, configuration, secrets or units change.
+- installs the units and, unless `local_rag_manage_services: false`, reloads systemd and enables them, including `local-rag-watch.service` when `local_rag_watch_enabled` is true (default). Handlers restart the API, MCP and watcher services when the package, configuration, secrets or units change;
+- optionally writes `/etc/sysctl.d/90-local-rag-inotify.conf` when `local_rag_inotify_max_user_watches` is greater than 0, and loads it.
+
+Other variables related to the watcher: `local_rag_watch_debounce_s`, `local_rag_watch_poll_fallback_s`, `local_rag_source_roots` (`security.source_roots`), and the `watch` and `description` keys of each entry in `local_rag_collections`.
 
 ### Secrets with ansible-vault
 
@@ -14868,6 +15247,149 @@ ansible-playbook -i inventory/hosts.yml site.yml --ask-vault-pass
 ### Test in containers
 
 `deploy/ansible/tests/run-docker-tests.sh` builds the wheel from the repository, starts Debian 12, Rocky Linux 9, openSUSE Leap 15.6 and Arch Linux containers, and drives them through the `community.docker.docker` connection with `local_rag_manage_services: false` (no systemd inside). It runs the playbook twice, checks that the second run reports `changed=0`, runs `--check --diff`, verifies the files on each host and checks that no vault secret appears in the output.
+
+## Containers with Docker Compose
+
+`compose.yaml`, at the repository root, runs the platform in containers for evaluation and tests: no Python, systemd unit or LLM server is needed on the host, only Docker Engine with the Compose v2 plugin. The production path remains the systemd install described above; the compose stack trades the per-unit systemd hardening for container isolation.
+
+*Table: Compose services.*
+
+| Service | Image | Role | Published port (127.0.0.1 only) |
+|---|---|---|---|
+| `local-rag` | `local-rag:dev`, built from `deploy/docker/Dockerfile` | `local-rag up --with-mcp`: API, web chat, admin UI, inotify watcher, MCP server | 8780 (HTTP), 8765 (MCP) |
+| `ollama` | `ollama/ollama` | Chat and embedding models | none (compose network only) |
+| `ollama-pull` | `ollama/ollama` | One-shot job: pulls `LLM_MODEL` and `EMBED_MODEL`, then exits | none |
+| `prometheus` | `prom/prometheus` | Profile `monitoring`: scrapes `/metrics` with the API token, loads the alert rules | 9090 |
+| `grafana` | `grafana/grafana` | Profile `monitoring`: provisioned data source and dashboards | 3000 |
+
+### Quick start
+
+```bash
+deploy/docker/init-secrets.sh                   # once: tokens in deploy/docker/secrets/ (never printed)
+docker compose up --build -d                    # build, pull the models, start
+docker compose logs -f local-rag                # wait for "event=rescan ... indexed=N"
+cat deploy/docker/secrets/admin.token           # admin token for http://127.0.0.1:8780/admin
+docker compose down                             # stop; add -v to also delete the index and the models
+```
+
+The default collection `docs` indexes the directory mounted at `/sources`, read-only: `SOURCES_DIR` (default `./docs/chapters`). The watcher follows it, so a file saved there on the host becomes searchable a few seconds later. Sources added from the admin UI must lie under `/sources` (`security.source_roots`); mount further directories below it with an extra `volumes:` entry.
+
+*Table: Compose variables.*
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SOURCES_DIR` | `./docs/chapters` | Host directory indexed and watched |
+| `LLM_MODEL` | `qwen3:4b-instruct` | Chat model pulled into Ollama and used by the RAG |
+| `EMBED_MODEL` | `bge-m3` | Embedding model (see chapter 19 for the evaluation that chose it) |
+| `RAG_PORT`, `MCP_PORT` | `8780`, `8765` | Host ports, bound to 127.0.0.1 |
+| `OLLAMA_CONTEXT_LENGTH` | `8192` | Ollama context window; a small default window truncates RAG prompts silently (2048 tokens measured with Ollama 0.6.2, see chapter 16) |
+| `OLLAMA_TAG`, `PROMETHEUS_TAG`, `GRAFANA_TAG` | `latest` | Image tags; pin them for reproducible runs |
+| `RAG_EXTRAS` | `server,mcp,code` | Python extras installed in the image |
+
+### Variants
+
+*Table: Compose override files.*
+
+| Command | Use |
+|---|---|
+| `docker compose -f compose.yaml -f deploy/docker/compose.gpu.yaml up -d` | Ollama on NVIDIA GPUs (needs nvidia-container-toolkit) |
+| `docker compose -f compose.yaml -f deploy/docker/compose.host-llm.yaml up --build -d` | Reuse the LLM server already running on the host: no Ollama image and no model download. The RAG container shares the host network and listens on 127.0.0.1:8780; the MCP HTTP server is not started |
+| `docker compose --profile monitoring up -d` | Adds Prometheus and Grafana; the Grafana `admin` password is the admin token |
+| `RAG_SUBNET=10.89.0.0/24 docker compose -f compose.yaml -f deploy/docker/compose.subnet.yaml up -d` | Fixed subnet when the daemon has no free address pool |
+
+### Local test stack: documents and code
+
+`docker-up.sh` and `docker-down.sh`, at the repository root, start and stop a local stack for trying natural-language search on your own files and source code. They call `deploy/docker/rag-local.sh`, which adds `deploy/docker/compose.local.yaml` and `deploy/docker/config.local.toml` to the base stack.
+
+```bash
+./docker-up.sh --docs ~/notes --code ~/src/project      # build, pull the models, index both directories
+deploy/docker/rag-local.sh search "where is the session token refreshed?" code
+deploy/docker/rag-local.sh ask "how do I configure the proxy?" docs
+deploy/docker/rag-local.sh test --ask                    # end-to-end check, with an LLM answer
+./docker-down.sh                                         # stop; --purge also deletes the index and the models
+```
+
+*Table: Differences between the local test stack and the base stack.*
+
+| Aspect | Local test stack |
+|---|---|
+| Collections | `docs` (documents: Markdown, text, reStructuredText, AsciiDoc, HTML, configuration files) mounted at `/sources/docs`, and `code` (about 25 languages, `Makefile`, `CMakeLists.txt`, `Dockerfile`) at `/sources/code`, both read-only |
+| Default corpus | This repository: `docs/chapters` and `src`. `test` then asks questions whose expected file is known |
+| Runtime directory | `~/.local/state/local-rag-compose` (`RAG_RUNTIME`): configuration, a copy of the tokens and the copied sources. The Docker daemon runs as root and cannot read a FUSE mount such as sshfs without `allow_other`, so sources on such a mount are copied with `rsync` at every start; edits made afterwards are seen at the next start. Sources on a local file system are bind-mounted and watched live |
+| Index volume | `rag-data-local`, separate from the base stack's `rag-data`: an index registers each collection with its root path and refuses a collection that moves. The Ollama models volume is shared |
+| Network | When the daemon's address pools are exhausted, a free `10.89.N.0/24` subnet is chosen automatically (`compose.subnet.yaml`); `--subnet CIDR` forces one |
+| More directories | `--source [NAME=]DIR` (repeatable) mounts a directory read-only at `/sources/NAME`, ready for **Browse** in the admin UI. The list is remembered by the next start; `--no-source` empties it. The home directory itself and private directories such as `~/.ssh` are refused |
+| LLM | The bundled Ollama container by default; `--host-llm` reuses the host's Ollama; `--llamacpp` starts three llama.cpp servers tuned for RAG (next section) |
+
+`rag-local.sh test` waits until every chunk has an embedding (`local-rag status` reports `missing=0`), then runs `deploy/docker/smoke_test.py`. The test checks that both collections are indexed, that vector search answers, and that each question finds its expected file among the first five hybrid results. With `--ask` it also checks that a generated answer cites the expected file. Embedding is the slow step on a CPU: plan for several minutes per thousand chunks with `bge-m3`. `config.local.toml` therefore sends batches of 8 texts with a 600 s timeout: with the defaults (32 texts, 120 s), a batch of large code chunks timed out on the test host, the watcher logged `rescan_failed` and the collection kept half of its vectors until the next scheduled rescan.
+
+Validated on 2026-12-22 on Ubuntu 22.04.5 (CPU only, no nvidia-container-toolkit), Docker 25.0.3, Compose v2.24.6, with the default corpus on an sshfs mount and an exhausted address pool:
+
+- the sources were copied into the runtime directory and the subnet `10.89.89.0/24` was chosen automatically;
+- indexing: `docs` 23 files and 1,423 chunks, `code` 31 files and 486 chunks; embedding of the 1,909 chunks with `bge-m3` took about 25 minutes;
+- the six self-test questions found their expected file in the first five hybrid results (rank 1 for four of them), in 91 to 143 ms each once the embeddings were complete;
+- `test --ask`: `qwen3:4b-instruct` answered the installation question in 102 s with six cited sources, the first one being chapter 21.
+
+#### RAG-tuned inference with llama.cpp
+
+`./docker-up.sh --llamacpp` (or `rag-local.sh up --llamacpp`) adds `deploy/docker/compose.llamacpp.yaml`. The Ollama services are not started. Three `llama-server` containers (image `ghcr.io/ggml-org/llama.cpp:server`, CPU) each serve one stage of the pipeline, following the engine choice of the [models chapter](19-models-hardware.md#inference-engines-by-profile) for a CPU host:
+
+*Table: llama.cpp services of the RAG-tuned variant.*
+
+| Service | Model (GGUF) | Role | Main options |
+|---|---|---|---|
+| `llm` | `ibm-granite/granite-4.0-micro-GGUF:Q4_K_M` (3B, Apache-2.0) | Answer generation. Granite 4.0 is trained for retrieval-augmented generation: answers grounded in the supplied passages, with citations, in English, French and other languages | `--jinja` (the model's chat template), `--ctx-size 8192` (= `[llm] context_window`), `--parallel 1`, 8 threads |
+| `embed` | `ggml-org/bge-m3-Q8_0-GGUF` | Dense embeddings, the same model as the Ollama variant | `--embedding --pooling cls`, micro-batch of 8,192 tokens so that a chunk fits in one pass, 4 threads |
+| `rerank` | `gpustack/bge-reranker-v2-m3-GGUF:Q8_0` | Cross-encoder reranking of the best hybrid candidates (`/v1/rerank`) | `--reranking`, 12 threads (reranking and generation do not run at the same time) |
+
+- **Configuration of `local-rag`.** The URLs are passed through `LOCAL_RAG_LLM_URL`, `LOCAL_RAG_EMBED_URL` and the reranking variables `LOCAL_RAG_RERANK` (`true`/`false`, also `1`/`0`, `yes`/`no`, `on`/`off`), `LOCAL_RAG_RERANK_URL` and `LOCAL_RAG_RERANK_MODEL`. An invalid value stops the start with a configuration error.
+- **Reranking cost on a CPU.** A cross-encoder reads the question and each passage together, so its cost grows with the number of candidates and their length. Measured on the test host (Intel i7-1360P laptop, 16 threads, throttled): 40 candidates of 1,500 characters took 134 s, 20 took 41 s, 8 candidates of 1,200 characters took 11 s with 12 threads. With the platform defaults (40 candidates, 30 s), every query timed out and fell back to the RRF order. `config.local.toml` therefore rescores the 8 best hybrid candidates, truncated to 1,200 characters, within 60 s; on a GPU or a server CPU, raise `[rerank] candidates`.
+- **Models.** `-hf repo:quant` downloads each model once into the `llama-models` volume (`LLAMA_CACHE=/models`); no Hugging Face token is needed. Other models: `LLAMA_LLM_HF`, `LLAMA_EMBED_HF`, `LLAMA_RERANK_HF`; threads: `LLAMA_LLM_THREADS`, `LLAMA_EMBED_THREADS`, `LLAMA_RERANK_THREADS`.
+- **Index.** The variant has its own index volume, `rag-data-llamacpp`. Vectors computed by another engine or quantization must not be mixed with those of the Ollama variant. Changing the embedding model needs an empty index (`rag-local.sh purge`).
+- **Switching.** `rag-local.sh up` records the engine in `stack.env`. When it changes, the previous stack is stopped (`down --remove-orphans`) before the new one starts. The volumes of both variants are kept.
+- **Configuration changes.** `rag-local.sh up` rewrites the runtime `config.toml` in place and recreates the `local-rag` container when it changed. A single bind-mounted file stays bound to its inode: before this fix, a replaced file left a running container on the old configuration.
+- **Exposure.** The `llama-server` containers publish no port and have no API key: they are reachable from the compose network only. llama-server warns that CORS allows every origin, which does not matter without a published port. They run with a read-only root filesystem, all capabilities dropped and `no-new-privileges`.
+
+Validated on 2026-12-22 on the same host (i7-1360P, CPU only), default corpus, `./docker-up.sh --llamacpp` then `rag-local.sh test --ask`: 12 checks passed out of 12.
+
+- First start: the three GGUF models (about 3.2 GB) were downloaded and the servers healthy in about 1 minute.
+- Embedding of the 1,911 chunks with `bge-m3` Q8_0 took about 28 minutes, as with Ollama (about 25): the CPU is the limit, not the engine.
+- With reranking (8 candidates, no timeout): the six questions found their expected file in the top five (rank 1 for four of them, `13-evaluation` moved from rank 2 to rank 1, `hybrid.py` from rank 1 to rank 2), in 5.4 to 8.7 s each.
+- `granite-4.0-micro` answered the installation question in 70 s with six cited sources, the first one being chapter 21.
+
+#### RAG without LLM, with the local-ai project
+
+`./docker-up-without-llm.sh` starts `local-rag` alone; the answers and the embeddings come from the separate `local-ai` project. `./docker-up-with-llm.sh` is the same as `./docker-up.sh`. Both variants share the ports and the Compose project, so one runs at a time; starting one stops the other, and each `docker-down-*` script refuses to stop the other variant.
+
+*Table: Ways to reach local-ai.*
+
+| local-ai runs | Command | Override file | Network |
+|---|---|---|---|
+| In containers (`compose.yaml` of local-ai, profile `ollama`) | `./docker-up-without-llm.sh` | `compose.local-ai.yaml` | `local-rag` joins the network of local-ai (`LOCAL_AI_NETWORK`, default `local-ai-dev_default`) and calls `http://ollama:11434/v1` |
+| Installed on this host (systemd) | `./docker-up-without-llm.sh --local-ai-url http://127.0.0.1:9931/v1 --local-ai-key-file FILE` | `compose.local-ai-host.yaml` | Host network, because the runtimes listen on 127.0.0.1 only. The MCP HTTP server is not started |
+
+- **Models.** `LLM_MODEL` (default `qwen3:4b-instruct`) and `EMBED_MODEL` (default `bge-m3`) must exist in local-ai. In container mode, the script checks this first and prints the missing `ollama pull` commands. In host mode, `EMBED_URL` selects another server for the embeddings.
+- **Context window.** The Ollama service of local-ai does not set `OLLAMA_CONTEXT_LENGTH`; the script warns, since long RAG prompts may be truncated. Set it to 8192 there.
+- **Key.** `FILE` must be readable by you; it is copied into the runtime directory and passed as a Docker secret. The option is not needed for Ollama.
+- **Index.** The variant has its own volume, `rag-data-local-ai`. `./docker-down-without-llm.sh --purge` deletes only that index and the runtime directory, never the models.
+- **Stop order.** Stop the RAG before `docker compose down` in local-ai, otherwise Docker cannot remove the network still in use.
+
+### Security choices
+
+- **Secrets.** Tokens are Docker secrets read from `deploy/docker/secrets/*.token` (ignored by git). The entrypoint exports `LOCAL_RAG_*_TOKEN` from the `*_FILE` variables, so no token appears in `compose.yaml`, in the image or in `docker inspect`. Bind-mounted secret files keep their host mode, and the containers run as non-root users, so the files are mode 0644 in a 0700 directory.
+- **Exposure.** Every published port is bound to 127.0.0.1. Inside the container the API listens on `0.0.0.0`, which is not loopback: the API, MCP and `/metrics` endpoints therefore require their Bearer tokens, even from the host, and the `Host` header must be one of `api.allowed_origins` (`localhost:8780`, `127.0.0.1:8780`, `local-rag:8780`).
+- **Container hardening.** The `local-rag` container runs as uid 10001 with a read-only root filesystem, a 64 MiB `/tmp` tmpfs, all capabilities dropped and `no-new-privileges`. Sources are mounted read-only.
+- **Network.** The `ollama-pull` job needs Internet access once, to download the models; afterwards the stack runs offline. The image build downloads Python wheels from PyPI.
+
+### Validation of the compose stack
+
+Checked on 2026-12-19 on Ubuntu 22.04.5 with Docker Compose v2.24.6:
+
+- `docker compose config` accepts the base file, each override and the `monitoring` profile.
+- The image (`python:3.13-slim-trixie`, glibc 2.41, extras `server,mcp,code`) is 184 MB.
+- **Host LLM variant**, with the host's Ollama 0.6.2 and `LLM_MODEL=qwen2.5:0.5b`: the container became healthy. The first rescan indexed and embedded the 23 chapters in 73 s. A file then created in `SOURCES_DIR` on the host was indexed by the watcher in 0.08 s (inotify event received through the bind mount) and returned as the first search hit with its citation.
+- **Bundled variant with `--profile monitoring`**, same models: `ollama-pull` exited successfully, `/api/v1/ask` answered with the probe file cited first, and the MCP `initialize` call returned `serverInfo` with the token (401 without it). Prometheus reported the `local-rag-api` target `up` and loaded 4 rule groups. Grafana provisioned both dashboards and queried `local_rag_http_requests_total` through the provisioned data source.
+- Not tested: the GPU override (no nvidia-container-toolkit on the test host), rootless Docker, Podman.
 
 ## Updates
 
@@ -14942,14 +15464,20 @@ sudo ./install.sh --system --purge --yes         # asks you to type "purge local
 
 | Symptom | Likely cause | Action |
 |---|---|---|
+| `docker compose up`: "could not find an available, non-overlapping IPv4 address pool" | The daemon's `default-address-pools` are exhausted or overlap `docker0` | Use `deploy/docker/compose.subnet.yaml` with a free `RAG_SUBNET`, or fix `/etc/docker/daemon.json` |
+| `docker compose up`: "invalid mount config for type bind ... permission denied" | The repository is on a FUSE mount (sshfs, for example) without `allow_root`; the Docker daemon runs as root and cannot read it | Clone the repository on a local filesystem, or mount with `-o allow_root` |
 | `install.sh` exits with 3 | No Python 3.11+ with `venv` | Install the package printed by the installer |
 | `local-rag-api` restarts in a loop | Configuration error, port taken, missing token off loopback | `journalctl -u local-rag-api -b`, then `local-rag doctor` |
 | Index service exits with 5 | `security.users` set without `local-rag` as admin | Add `[security.users.local-rag] admin = true` |
 | Collection under `/home` is empty | `ProtectHome=yes` hides it | Install the read-sources drop-in and the ACL |
+| New files are indexed only at night | Watcher stopped or collection with `watch = false` | `systemctl status local-rag-watch`, then the status file |
+| Collection in `poll` mode on a local disk | `fs.inotify.max_user_watches` reached | Raise the limit, exclude generated trees |
+| Watcher exits with 2 or 5 and does not restart | Configuration error, or `local-rag` not an admin | Fix the cause, then `systemctl restart local-rag-watch` |
 | HTTP 421 or 403 behind the proxy | Public origin not allowed | Add it to `[api] allowed_origins` |
 | Streaming answers arrive all at once | Proxy buffering or compression | Use the provided proxy settings |
 | `/metrics` reachable from outside | Custom proxy rule | Block the path at the proxy |
 | User services stop at logout | No lingering | `loginctl enable-linger <user>` |
+| User service fails with status 218/CAPABILITIES | A user manager (seen with systemd 249) cannot apply `ProtectClock`, `ProtectKernelModules` or `ProtectKernelLogs` without a user namespace | The shipped user units set `PrivateUsers=yes`, which provides one; check that a local drop-in does not override it |
 | `pip` fails offline | Wheelhouse built for another Python version | Rebuild on a matching system |
 
 Useful commands: `systemctl list-timers 'local-rag-*'`, `systemctl status local-rag-index.service`, `journalctl -t local-rag-index --since yesterday`, `systemd-analyze security local-rag-api.service`.
@@ -14963,6 +15491,8 @@ Runs made on 2026-12-18 for the artifacts of this chapter:
 - Backup: `tests/unit/test_deploy_backup.py` checks a hot backup during concurrent writes, rotation, corruption detection, the confirmation requirement and a restore.
 - Proxy: `nginx -t` (nginx 1.30.9) and `caddy validate` (Caddy 2.11.9) accept the examples.
 - Offline mode: a wheelhouse of 29 wheels built in Debian 12, then `install.sh --wheelhouse` in a Debian 12 container started with `--network none`; the package and its `server` and `mcp` dependencies were installed.
+- Portable mode (2026-12-19): ShellCheck reports no finding on `install.sh`. `tests/integration/test_deploy_portable.py` ran a real `--portable` install from the source tree (PyPI for the `server` and `mcp` dependencies) with empty `HOME`, `XDG_*` and `TMPDIR` directories: the files listed above were created, the secrets were absent from the output, a second run kept the configuration, secrets and source, `HOME`, `TMPDIR` and the build artifacts of the source tree were unchanged, and `--uninstall --yes` removed the directory and nothing else. The guards (dry run, foreign non-empty directory, missing marker, conflicting options) are covered by tests that need no network. The `up`, `token`, `ps` and `down` part of the test depends on the corresponding CLI commands.
+- File watcher (2026-12-19): `systemd-analyze verify` (systemd 249, Ubuntu 22.04.5) reports no finding for `local-rag-watch.service` in its system and user variants once `ExecStart=` points to `/bin/true` (the only finding on the original files is the missing `local-rag` binary). The hardening of the user unit, minus `ProtectClock`, `ProtectKernelModules` and `ProtectKernelLogs` (see below), was exercised with a transient `systemd-run --user` service running `local-rag watch` from a portable install: `Type=notify` reached `active (running)` with the watcher's `STATUS=` text, `WatchdogUSec=1min`, `/proc/sys/fs/inotify/max_user_watches` was read (524288), a new file was indexed within seconds, and `systemctl stop` ended with `Result=success`. On this host's systemd 249 user manager, `ProtectClock=yes`, `ProtectKernelModules=yes` and `ProtectKernelLogs=yes` each make a transient user service fail with status 218/CAPABILITIES. Adding `PrivateUsers=yes` gives the user manager a user namespace in which it can apply them: with it, the complete hardening set of the user API unit runs successfully (exit 0) on the same host, and a file in the user's home directory stays readable. All user units now ship with `PrivateUsers=yes`. The kernel defaults and the per-watch cost quoted in "inotify limits and fs.inotify.max_user_watches" were checked against the v5.10 and v5.11 sources of `inotify_user.c`, the commit message, and the BTF data of the host kernel. `tests/unit/test_deploy_monitoring.py` checks the watcher unit options.
 - Ansible (ansible-core 2.17.14, ansible-lint 26.6.0): the `production` profile reports 0 failures and 0 warnings, and `ansible-playbook --syntax-check` passes. `run-docker-tests.sh` ran on Debian 12, Rocky Linux 9 (with vault-style secrets and a `security.users` table), openSUSE Leap 15.6 and Arch Linux (with the `code` extra and the opt-in `python` grammar, plus the monitoring role on Debian and Arch): the first run applied the changes, the second run and the `--check --diff` run reported `changed=0` on every host, and no secret appeared in the output.
 
 
@@ -15020,6 +15550,14 @@ The API serves `/metrics` without authentication to loopback clients only (contr
 | `local_rag_index_chunks` | gauge | `collection` | Index size |
 | `local_rag_index_files` | gauge | `collection` | Index size |
 | `local_rag_index_last_success_timestamp_seconds` | gauge | `collection` | Index freshness |
+| `local_rag_watch_up` | gauge | none | Watcher alive (fresh heartbeat) |
+| `local_rag_watch_heartbeat_timestamp_seconds` | gauge | none | Last watcher heartbeat |
+| `local_rag_watch_watched_directories` | gauge | `collection` | inotify watches in use |
+| `local_rag_watch_pending_paths` | gauge | `collection` | Reindexing backlog |
+| `local_rag_watch_last_event_timestamp_seconds` | gauge | `collection` | Last file event |
+| `local_rag_watch_mode` | gauge | `collection`, `mode` | Watch mode of a collection |
+
+The watcher (`local-rag-watch.service`, previous chapter) exposes no HTTP endpoint. It rewrites its status file, `/var/lib/local-rag/watch-status.json`, every `watch.heartbeat_s` (15 s by default), and the API derives the six `local_rag_watch_*` gauges from that file at scrape time (contract, sections 2.1 and 5). `local_rag_watch_up` is 1 when the heartbeat is younger than three periods (45 s by default), so a stopped, hung, or crashed watcher reads as 0 even though its last file is still on disk. `local_rag_watch_mode` is 1 for the current mode of each collection: `inotify` (real time), `poll` (network or FUSE filesystem, or watch limit reached), `disabled` (`watch = false`), or `error`. `local_rag_watch_watched_directories`, summed over collections, is the number of inotify watches the watcher holds against `fs.inotify.max_user_watches`.
 
 The `kind` label of `local_rag_llm_errors_total` takes the values `unreachable`, `timeout`, `http` and `format` (contract, section 3.1). The rules assume that the `route` label carries the route template (`/api/v1/ask`), not the raw URL.
 
@@ -15065,6 +15603,9 @@ The thresholds are starting points chosen for a single-host deployment, not valu
 | `LocalRagAnswersWithoutSources` | Over 30% for 30 min, at least 20 answers per hour | warning | Signals an empty or stale index, strict ACLs or out-of-corpus usage |
 | `LocalRagIndexStale` | Last success older than 26 h | warning | Daily timer plus 2 h margin for the random delay and run time |
 | `LocalRagIndexEmpty` | `local_rag_index_chunks == 0` for 30 min | warning | Wrong path, missing read permission or filters that exclude everything |
+| `LocalRagWatcherDown` | `local_rag_watch_up == 0` for 5 min | warning | Changes still reach the index through the daily timer, so this is not critical; 5 min absorb a restart (`RestartSec=5s`) and the initial watch setup |
+| `LocalRagWatcherPollingFallback` | `local_rag_watch_mode{mode="poll"} == 1` for 30 min, per collection | info | Expected on NFS, CIFS, or sshfs; on a local disk it means the watch limit is exhausted |
+| `LocalRagWatcherCollectionError` | `local_rag_watch_mode{mode="error"} == 1` for 10 min, per collection | warning | The collection is neither watched nor polled: usually a sandbox or permission problem |
 | `HostDiskAlmostFull` | Under 10% free for 15 min | warning | Leaves room for a backup and a reindexing run |
 | `HostDiskWillFillIn24h` | Linear prediction over 6 h reaches 0 within 24 h | warning | Catches a growing log, backup or model directory early |
 | `HostMemoryLow` | Under 5% available for 10 min | warning | The LLM server is the first OOM victim |
@@ -15083,7 +15624,7 @@ docker run --rm -v "$PWD/deploy/monitoring:/m:ro" -w /m --entrypoint promtool pr
     test rules tests/local-rag.rules.test.yml
 ```
 
-On 2026-12-18, with promtool 3.17.0: `check rules` found 22 rules, `test rules` reported SUCCESS, and `check config` accepted `prometheus.yml` with its rule file.
+On 2026-12-18, with promtool 3.17.0: `check rules` found 22 rules, `test rules` reported SUCCESS, and `check config` accepted `prometheus.yml` with its rule file. On 2026-12-19, after the three watcher alerts were added (firing and quiet cases: heartbeat back, a collection polled for only 10 min), promtool 3.17.0 found 25 rules and `test rules` reported SUCCESS.
 
 ## Dashboard
 
@@ -15100,12 +15641,13 @@ On 2026-12-18, with promtool 3.17.0: `check rules` found 22 rules, `test rules` 
 | HTTP | Requests by route and status, p50 and p95 latency by route |
 | Retrieval and LLM | Retrieval p95 by mode, LLM p50 and p95, LLM errors by kind, tokens per second, suspected truncations, answers without sources |
 | Index | Chunks, files and age of the last success per collection |
+| Watcher | Watcher up, age of the last heartbeat, watch mode by collection (table), watched directories, pending paths, time since the last file event |
 
-The dashboard uses exactly the twelve metrics of the contract: the unit test fails if a panel references another metric or if a contract metric is missing. Host and GPU panels are left to the community dashboards of node_exporter and of the chosen GPU exporter. The provisioning was checked on 2026-12-18 in a Grafana 13.4.0 container: the dashboard loaded with its folder and the data source was created.
+The dashboard uses exactly the eighteen metrics of the contract: the unit test fails if a panel references another metric or if a contract metric is missing. Host and GPU panels are left to the community dashboards of node_exporter and of the chosen GPU exporter. The provisioning was checked on 2026-12-18 in a Grafana 13.4.0 container: the dashboard loaded with its folder and the data source was created.
 
 ## Logs
 
-The services log to journald with fixed identifiers (`SyslogIdentifier=`): `local-rag-api`, `local-rag-mcp`, `local-rag-index` (and `local-rag-backup`).
+The services log to journald with fixed identifiers (`SyslogIdentifier=`): `local-rag-api`, `local-rag-mcp`, `local-rag-index`, `local-rag-watch` (and `local-rag-backup`). The watcher writes one logfmt-style line per event (`key=value` pairs), which `journalctl -t local-rag-watch | grep collection=docs` filters easily.
 
 ```bash
 journalctl -t local-rag-api -t local-rag-mcp -f
@@ -15212,6 +15754,34 @@ The API counts a suspected truncation when the number of prompt tokens equals a 
 2. Memory: unload idle models (Ollama `keep_alive`), avoid running the embedding model, the reranker and the LLM on a GPU that cannot hold all three.
 3. Temperature: check fans and airflow; compare with the slowdown temperature reported by `nvidia-smi -q -d TEMPERATURE`, and lower the power limit if needed.
 
+### Watcher down
+
+`local_rag_watch_up` has been 0 for 5 min: the watcher status file has not been refreshed for more than three heartbeat periods. New and changed files are not reindexed until the next `local-rag-index.timer` run.
+
+1. `systemctl status local-rag-watch` and `journalctl -u local-rag-watch -b -n 200`.
+2. `inactive (dead)` or `failed` with status 2 or 5: the unit does not restart on these codes (`RestartPreventExitStatus=2 5`). Code 2 is a configuration error: check that the file loads (see the "API unreachable" runbook). Code 5 is an access refusal: with `security.users` set, the `local-rag` account needs `admin = true`. Fix the cause, then `systemctl restart local-rag-watch`.
+3. `Watchdog timeout` in the journal: the process stopped sending `WATCHDOG=1` within `WatchdogSec=60`; systemd killed and restarted it. Repeated timeouts point to a hung indexing batch (slow embeddings server, locked SQLite database): check `LocalRagLlmUnreachable` and the API journal.
+4. The unit is `activating` for minutes: setting up watches on a very large tree takes time before `READY=1` (`TimeoutStartSec=5min`). Reduce the watched trees with `exclude`, or set `watch = false` on the largest collection.
+5. The service is active but the metric stays at 0: compare `heartbeat_at` in `/var/lib/local-rag/watch-status.json` with the current time, and check that `watch.status_file` is the same file for the API and the watcher.
+
+### Watcher polling fallback
+
+A collection has been in `poll` mode for 30 min. Changes are still indexed, but only every `watch.poll_fallback_s` (300 s by default), and each poll walks the whole tree. This alert is informational.
+
+1. Find the cause in the journal: `journalctl -t local-rag-watch | grep -i poll`.
+2. Network or FUSE filesystem (NFS, CIFS/SMB, sshfs, `fuse.*`): inotify does not see changes made by other hosts, so polling is the expected mode. Silence the alert for that collection, or lower `watch.poll_fallback_s` if the delay matters.
+3. Local filesystem: the watch limit is exhausted. Compare the "Watched directories" panel with `cat /proc/sys/fs/inotify/max_user_watches`, then raise the limit as described in the previous chapter (sysctl drop-in, or the `local_rag_inotify_max_user_watches` Ansible variable) and restart the watcher.
+4. Reduce the number of watched directories: exclude generated trees (`**/node_modules/**`, `**/.git/**`, build outputs).
+
+### Watcher collection error
+
+A collection has been in `error` mode for 10 min: it is neither watched nor polled.
+
+1. Read the reason: `last_error` of the collection in `/var/lib/local-rag/watch-status.json`, or `GET /api/v1/admin/watch` with the admin token.
+2. Path missing or unreadable by the service: under `/home`, install the read-sources drop-in for `local-rag-watch.service` too, and grant the ACL (previous chapter). Check with `sudo -u local-rag ls <path>`.
+3. Path removed on purpose: delete the collection from the admin UI, or set `watch = false`.
+4. After the fix, `systemctl restart local-rag-watch` (a drop-in change needs `systemctl daemon-reload` first).
+
 
 # Glossary
 
@@ -15234,6 +15804,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **Adaptive routing** (Adaptive router) — Component that classifies each query (simple, code, synthesis, multi-hop) and sends it to the matching pipeline, so that cost and latency stay proportional to query complexity. *See also: Adaptive-RAG, Query Routing.*
 
 **Adaptive-RAG** (complexity-based routing) — Method (2024) in which a classifier estimates question complexity to choose between no retrieval, single-step retrieval, or iterative retrieval. *See also: CRAG.*
+
+**Admin shell** — Full-screen layout of the admin UI: notification bar at the top, dock of app launchers, a workspace with one or two tabbed panes, and a status bar at the bottom. *See also: Dock, Status bar, Notification center.*
 
 **ADR** (Architecture Decision Record, Architecture decision) — Short record of an architecture decision, the rejected alternatives, the reason for the choice, and the condition that would justify revisiting it.
 
@@ -15275,6 +15847,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Atlas** — Meta AI RAG model (2022) that combines a dense retriever and a Fusion-in-Decoder reader pre-trained jointly, designed for few-shot learning. *See also: Fusion-in-Decoder.*
 
+**Atomic save** (save by rename) — Editor technique that writes a temporary file and renames it over the target; the watcher reacts to the rename (IN_MOVED_TO) and ignores the temporary name.
+
 **Atomic write** (atomic replace) — Writing a file to a temporary file in the same directory and then renaming it, so that a reader always sees either the complete old version or the complete new version.
 
 **Audio RAG** — An engineering pattern, with no identified founding publication, that transcribes audio with timestamped ASR and then applies a text RAG whose citations are time segments. *See also: Automatic Speech Recognition, Video RAG.*
@@ -15308,6 +15882,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **BGE-M3** (M3-Embedding) — Multilingual embedding model that produces dense, lexical sparse, and multi-vector representations at once, over long inputs. *See also: Dense Retrieval, Late Interaction.*
 
 **Bi-encoder** (Dual encoder, Siamese encoder, dual encoder) — Architecture that encodes the query and the document separately and then compares their vectors. It enables corpus precomputation and ANN search. *See also: Cross-encoder, Late Interaction.*
+
+**BindReadOnlyPaths** — systemd directive that mounts a host path read-only inside a unit's namespace. With ProtectHome=tmpfs it exposes one directory of /home to the service while hiding the rest. *See also: Sandbox hint.*
 
 **Bits per weight** (BPW, bits/weight) — Average storage cost of one parameter in a quantized model, including block scales. llama.cpp measured 4.8944 BPW for Q4_K_M and 8.5008 for Q8_0 on Llama-3.1-8B. *See also: Quantization, K-quant.*
 
@@ -15437,6 +16013,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **DCGM exporter** (dcgm-exporter, DCGM_FI) — NVIDIA exporter based on the Data Center GPU Manager; it exposes DCGM_FI_* metrics such as GPU temperature and framebuffer memory, for GPUs listed in the DCGM support matrix. *See also: nvidia_gpu_exporter, Exporter.*
 
+**Debounce** (debounce_s, watch.debounce_s) — Quiet period without file events that the watcher waits for before processing a collection, so a burst of writes becomes a single indexing batch.
+
 **Decompose-then-Recompose** (knowledge refinement) — The CRAG procedure that splits documents into knowledge strips, filters out irrelevant strips with the evaluator, and then recomposes the remaining strips. *See also: Knowledge Strip, Corrective Retrieval-Augmented Generation.*
 
 **Decompression Bomb** (zip bomb) — A small archive that decompresses to a huge volume or contains nested archives, in order to exhaust disk, memory, or CPU. *See also: Parser Sandboxing.*
@@ -15452,6 +16030,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **Distractor document** — A plausible but irrelevant document added to the training context to teach the model to ignore it. *See also: Retrieval-Augmented Fine-Tuning.*
 
 **DNS Rebinding** — Attack in which a malicious web page reaches a local HTTP service by manipulating DNS resolution. MCP HTTP servers must validate the Origin header and listen on 127.0.0.1 locally. *See also: Streamable HTTP.*
+
+**Dock** — Launcher of the admin shell apps: a left rail on desktops and tablets, a bottom bar on phones. Alt+1 to Alt+9 open the apps. *See also: Admin shell.*
 
 **Docling** (DoclingDocument) — Document conversion toolkit that reconstructs layout, reading order, and tables, and provides hierarchical chunkers. *See also: Structure-aware Chunking.*
 
@@ -15503,6 +16083,10 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Episodic memory** — Memory of dated, contextualized events, for example past exchanges with a user. *See also: Semantic memory.*
 
+**Event bus** — In-memory ring buffer of the last 200 admin notifications in the server, with an increasing id per event and throttling of repeated errors. GET /api/v1/admin/events streams it. *See also: Last-Event-ID, Notification center.*
+
+**Event queue overflow** (IN_Q_OVERFLOW) — inotify event signaling that the kernel queue was full and events were lost; the watcher answers with an incremental rescan of every inotify collection.
+
 **Explicit refusal** (Refusal to answer, Relevance threshold) — Behavior in which the system answers that it does not know when the relevance evaluator judges the retrieved context insufficient, instead of generating an unsupported answer. *See also: CRAG, Hallucination.*
 
 **Exporter** — Program that exposes metrics of a system it does not control in the Prometheus format, such as node_exporter for the host or a GPU exporter for NVIDIA cards. *See also: node_exporter, DCGM exporter, nvidia_gpu_exporter.*
@@ -15522,6 +16106,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **Federated RAG** — RAG that broadcasts the query to several separately governed silos, each applying its own permissions, then fuses the results by rank. *See also: Fan-out, Reciprocal Rank Fusion.*
 
 **Few-shot** (in-context learning) — Prompting technique that gives the model a few input-output examples before the new input to process. *See also: Query2doc.*
+
+**File watcher** (local-rag watch, local-rag-watch.service, watcher) — local-rag process that watches the collections with inotify, or by polling, and reindexes only the changed paths in near real time. It runs as a Type=notify systemd service and writes its state to watch-status.json. *See also: inotify, sd_notify, Watchdog, Watcher status file.*
 
 **Fine-tuning** (finetuning) — Continued training of a pretrained model on targeted data to adapt its behavior, format, or knowledge. *See also: LoRA, Knowledge injection.*
 
@@ -15591,6 +16177,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Heading path** (Breadcrumb) — Sequence of headings enclosing a chunk (for example Guide > Installation > GPU), stored as metadata and often prepended to the encoded text. *See also: Structure-aware Chunking.*
 
+**Heartbeat** (heartbeat_at, watch.heartbeat_s) — Timestamp a process refreshes at a fixed period to prove it is alive. The file watcher writes one to its status file every watch.heartbeat_s; local_rag_watch_up is 0 when it is older than three periods. *See also: Gauge, Runbook.*
+
 **hf_created_at** (createdAt) — Creation date of a Hugging Face repository, as returned by the Hub API. It is not a model release date and must not be presented as one. *See also: Model catalog.*
 
 **Hierarchical Chunking** (Hierarchical indexing, Collapsed tree) — Indexing of several levels of granularity (document, section, paragraph), optionally summarized, as in RAPTOR. *See also: RAPTOR, Auto-Merging Retrieval.*
@@ -15645,6 +16233,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **InfoNCE** (Contrastive loss) — Contrastive loss function that maximizes the similarity of a query with its positive passage relative to negative passages, using a temperature. *See also: Hard negative.*
 
+**inotify** (inotify watch, inotify_add_watch) — Linux kernel interface that reports file-system events (create, modify, move, delete) on watched files and directories. A watch covers one directory, not its subdirectories, so a recursive watcher adds one watch per directory. Remote changes on network filesystems produce no event. *See also: max_user_watches, Poll fallback, File watcher.*
+
 **Instruction Hierarchy** — The principle that a model prioritizes system instructions, then user instructions, over those that appear in tool results or retrieved documents. *See also: Indirect Prompt Injection.*
 
 **Integration channel** — The way a client uses a RAG: LLM protocol only (model replacement), MCP tools (Agentic RAG), or a RAG-as-a-model endpoint (retrieval run on the server side).
@@ -15697,6 +16287,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Language Server Protocol** (LSP) — JSON-RPC protocol between editors and language servers, which inspired the architecture of MCP (a server reusable by several clients, capability negotiation). *See also: Model Context Protocol.*
 
+**Last-Event-ID** — SSE request header that carries the id of the last event a client received, so the server resends only newer events after a reconnection. *See also: Server-Sent Events, Event bus.*
+
 **Late Chunking** — Encoding of the whole document with a long-context model, followed by mean pooling of the token states over each chunk span, which yields contextualized embeddings. *See also: Mean pooling, Contextual Retrieval.*
 
 **Late Interaction** (MaxSim) — Scoring that keeps one embedding per token and sums, for each query token, the maximum similarity with the document tokens. It is the principle behind ColBERT. *See also: Bi-encoder, Cross-encoder.*
@@ -15724,6 +16316,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **Lingering** (loginctl enable-linger) — systemd-logind setting that keeps a user's service manager running after the user logs out, which a user install needs for its services and timers. *See also: systemd unit.*
 
 **Linux Namespaces** (namespaces) — A kernel isolation mechanism that gives a process its own view of the file system, network, PIDs, or users. *See also: Parser Sandboxing.*
+
+**Live configuration reload** (reload_config) — RagService re-reads its configuration files and the managed sources file when their modification time changes (checked at most every 2 s), so new collections and ACL groups apply without a restart.
 
 **Liveness and readiness probes** (healthz, readyz) — Health endpoints: /healthz tells that the process answers, /readyz tells that its dependencies (index, LLM server) are usable and returns 503 otherwise. *See also: Prometheus text exposition format.*
 
@@ -15753,9 +16347,13 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 ## M
 
+**Managed sources file** (sources.toml, paths.sources_file) — TOML file, next to the index by default, that holds the sources created from the admin UI or API. It is written atomically and reloaded by the server and the watcher without a restart; config.toml is never modified. *See also: Runtime-managed source, Read-only source.*
+
 **Map-reduce** — Two-phase computation scheme: independent, parallel processing of batches (map), then aggregation of the partial results (reduce). Used by GraphRAG global search. *See also: Global Search.*
 
 **Masked Query** (implicit query) — A FLARE variant that removes low-confidence tokens from the tentative sentence before using it as a query, to avoid searching with potentially wrong information. *See also: FLARE.*
+
+**max_user_watches** (fs.inotify.max_user_watches) — Kernel limit on the number of inotify watches per real user ID, in /proc/sys/fs/inotify/max_user_watches. Since Linux 5.11 its default allows about 1% of low memory, within [8192, 1048576]; a sysctl.d file can raise it. *See also: inotify, sysctl.d.*
 
 **MaxSim** — ColBERT scoring operator: the sum, over query tokens, of the maximum similarity with the passage tokens. *See also: ColBERT.*
 
@@ -15845,6 +16443,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Non-parametric memory** — Knowledge stored explicitly in an external index queried by a retriever. It can be modified without retraining and can be cited. *See also: Parametric memory, Retriever-reader.*
 
+**Notification center** — Slide-in panel of the admin shell that lists the admin events received over SSE, with an unread count on the bell, mark as read and clear. Its state is kept in sessionStorage. *See also: Event bus, Last-Event-ID.*
+
 **nvidia_gpu_exporter** (nvidia_smi metrics) — Community Prometheus exporter that reads NVML or nvidia-smi and exposes nvidia_smi_* metrics; it suits workstations and any card that nvidia-smi supports. *See also: DCGM exporter, Exporter.*
 
 ## O
@@ -15899,6 +16499,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Patch Embedding** — A vector associated with a small square region of the image, as split by a VLM's vision encoder. *See also: Multi-vector Embedding, ColPali.*
 
+**Path check** (check-path) — Dry run of a source path (POST /api/v1/admin/sources/check-path): policy validation, visibility for the service account, a bounded file count and, when needed, a sandbox hint. Nothing is written. *See also: Sandbox hint, Source policy.*
+
 **Path Confinement** (path traversal protection, resolve_path) — A check that resolves a path (links and ..) and rejects any result outside the collection root, both at indexing time and at read time. *See also: Path Traversal, TOCTOU.*
 
 **Path Traversal** (directory traversal) — Use of sequences such as ../ or absolute paths to access files outside the authorized directory. Prevented by resolving the path and then checking that it stays under the root. *See also: Path Confinement.*
@@ -15913,7 +16515,11 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Planning-based RAG** (plan-then-execute, plan-and-execute) — Pattern that first produces an explicit plan of retrieval steps with their dependencies, then executes it and synthesizes the results. *See also: Least-to-Most Prompting.*
 
+**Poll fallback** (polling fallback, poll mode, poll_fallback_s) — Watcher mode in which a collection is walked every watch.poll_fallback_s instead of watched with inotify. It applies to network and FUSE filesystems (NFS, CIFS/SMB, sshfs, fuse.*) and when the inotify watch limit is exhausted. *See also: inotify, max_user_watches.*
+
 **Pooling** (result pooling) — Annotation procedure in which annotators judge the union of the top-k results of several systems, to limit the incompleteness of the gold passages. *See also: Recall@k.*
+
+**Portable install** (install.sh --portable, portable mode) — install.sh mode that puts the virtual environment, configuration, secrets, index, and a bin/local-rag wrapper in one directory, without root or systemd, and writes nothing outside it. A marker file, .local-rag-portable, identifies the directory for a later uninstall. *See also: Virtual environment, File watcher.*
 
 **Post-retrieval** (post-retrieval optimization) — Set of processing steps applied to retrieved passages before generation: reranking, deduplication, compression, and reordering. *See also: Reranking, Context compression.*
 
@@ -15930,6 +16536,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **Principal** — Calling identity (name, groups, administrator status) passed to the facade; it determines which collections are visible. *See also: ACL.*
 
 **Prize-Collecting Steiner Tree** (PCST) — Optimization problem that seeks a connected subgraph maximizing the sum of the prizes of the selected nodes and edges minus the edge costs; G-Retriever uses it to build a relevant, compact subgraph. *See also: G-Retriever.*
+
+**ProcSubset** (ProcSubset=pid, ProtectProc) — systemd sandboxing option; ProcSubset=pid hides every /proc entry that is not a process directory, including /proc/sys. The watcher unit omits it so that it can read fs.inotify.max_user_watches. *See also: Service hardening.*
 
 **Product Quantization** (PQ, IVFADC) — Compression that splits a vector into m subvectors, each quantized against a small codebook (often 256 centroids, that is, 1 byte). Distances are approximated with precomputed tables. *See also: IVF, DiskANN.*
 
@@ -15962,6 +16570,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **Pseudo-document** (hypothetical document) — LLM-generated text that mimics the shape of a document answering the question, used to enrich or replace the query. *See also: HyDE, Query2doc.*
 
 **Pseudo-relevance feedback** (PRF, blind relevance feedback) — Classical information retrieval technique that assumes the top results of a search are relevant, extracts terms from them, and runs an enriched search. *See also: Query Expansion, Query drift.*
+
+**Purge confirmation** — Safety rule for deleting the indexed content of a source: the UI requires typing the source name, and the API requires ?purge_index=1 with the body {"confirm": "<name>"}, otherwise HTTP 400 confirmation_required. *See also: Runtime-managed source.*
 
 ## Q
 
@@ -16012,6 +16622,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **Re-Ranking RAG** (Cross-encoder reranker) — Pipeline in which a first-stage retrieval returns a top-k list that a cross-encoder then rescores. It is the first fix when relevant passages are retrieved but poorly ranked. *See also: Reranking, Cross-encoder.*
 
 **ReAct** (Reasoning and Acting) — Paradigm (2022) in which an LLM interleaves reasoning traces and actions, such as searches, in a single loop. It is the template for current agents. *See also: Agentic RAG.*
+
+**Read-only source** (managed_by = config) — Source declared in config.toml. The admin UI shows it with a lock badge and the API refuses to change or remove it (HTTP 409 source_read_only). *See also: Runtime-managed source.*
 
 **Read-Only Tool** (readOnlyHint) — An MCP tool with no side effects. The readOnlyHint annotation is only a hint for the client; the guarantee comes from the server code. *See also: Human Approval.*
 
@@ -16083,11 +16695,15 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Runbook** (incident procedure) — Written procedure that tells an operator how to diagnose and resolve a given alert; each local-rag alert links to one through its runbook annotation. *See also: Alerting rule.*
 
+**Runtime-managed source** (managed_by = admin) — Source defined through the admin UI or API and stored in the managed sources file. It can be edited, reindexed and removed at run time. *See also: Managed sources file, Read-only source.*
+
 ## S
 
 **safetensors** — A weight storage format that contains only tensors and metadata, with no code executed at load time, unlike the pickle format. *See also: pickle, Model Supply Chain.*
 
 **Sampling** (sampling/createMessage) — Client-side MCP capability that lets a server request a completion from the host's LLM, under the user's control. *See also: Elicitation.*
+
+**Sandbox hint** — Part of a path check response for a home directory that the systemd sandbox hides from the service: a drop-in with BindReadOnlyPaths for the local-rag units and setfacl commands. The administrator applies it; the server never does. *See also: Path check, BindReadOnlyPaths.*
 
 **SBOM** (Software Bill of Materials, CycloneDX, SPDX) — An inventory of a system's software components (dependencies, binaries, models) with their versions, hashes, and licenses. *See also: Model Supply Chain.*
 
@@ -16098,6 +16714,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **SCIP** (SCIP Code Intelligence Protocol) — Offline Protobuf index format that describes a codebase's documents, occurrences, symbols, and relationships, produced by per-language indexers; the successor to LSIF. *See also: LSIF, Language Server Protocol.*
 
 **Scrape** (scrape target, job) — Periodic HTTP request by which Prometheus reads the /metrics endpoint of a target. The up metric is 1 when the last scrape succeeded and 0 otherwise. *See also: Exporter.*
+
+**sd_notify** (Type=notify, READY=1, NOTIFY_SOCKET) — Protocol through which a service sends state messages such as READY=1, STATUS=, WATCHDOG=1, and STOPPING=1 to systemd over the datagram socket named in NOTIFY_SOCKET. With Type=notify, systemd considers the service started only after READY=1. *See also: Watchdog, systemd unit.*
 
 **seccomp** (SystemCallFilter, secure computing mode) — A Linux kernel mechanism that filters a process's system calls; systemd exposes it through the SystemCallFilter directive. *See also: Parser Sandboxing.*
 
@@ -16147,9 +16765,13 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Sliding-window attention** (SWA, sliding_window) — Attention restricted to the last W tokens on some layers, as in Gemma 4 and gpt-oss. Those layers only cache W tokens, which shrinks the KV cache for long contexts. *See also: KV cache.*
 
+**Source policy** (source_roots, denied_source_paths) — Rules that limit which directories can be indexed: security.source_roots (allowed roots, empty means any readable directory) and security.denied_source_paths, plus the index directory itself. *See also: Path check.*
+
 **Sovereignty level** (Data sovereignty level, sovereignty levels A, B, C) — Classification of an integration by the data that leaves the machine: A (local LLM and MCP), B (local tools but a remote model, so excerpts are sent to the provider), C (a public MCP server or tunnel is required).
 
 **Sovereignty levels A, B, C** — Classification of an integration according to the data that leaves the machine: A, fully local; B, local tools but a remote model; C, mandatory routing through a third-party service. *See also: Sovereignty level.*
+
+**Sparkline** — Small inline chart without axes that shows a trend. The admin dashboard draws them as inline SVG from samples taken every 5 s since the page was loaded. *See also: Admin shell.*
 
 **SPARQL** — W3C standard query language for RDF graphs, which expresses subject-predicate-object triple patterns. *See also: RDF, Cypher.*
 
@@ -16167,6 +16789,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **SQLite online backup API** (Connection.backup, .backup) — SQLite interface that copies a live database page by page into another database and produces a consistent snapshot even while other connections write to it. Python exposes it as sqlite3.Connection.backup. *See also: integrity_check, Write-ahead log.*
 
+**Status bar** — Bottom bar of the admin shell that summarizes the API, LLM, embeddings, reranker, watcher, index, jobs and event-stream state; each item opens the related app. *See also: Admin shell.*
+
 **stdio** (stdio transport) — MCP transport in which the host launches the server as a subprocess and exchanges newline-delimited JSON-RPC messages over stdin and stdout. Nothing else may be written to stdout. *See also: Streamable HTTP.*
 
 **Step-back** (step-back prompting, query abstraction) — Pattern that reformulates a specific question into a more general one before searching, in order to retrieve underlying principles or background concepts. *See also: Query Rewriting.*
@@ -16183,6 +16807,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 
 **Symbol-based chunking** (symbol-level chunking, AST chunking) — Splitting code into syntactic units (function, class, struct) enriched with their signature, docstring, parent context, line range, and commit. *See also: Tree-sitter, Parent context.*
 
+**sysctl.d** (sysctl, /etc/sysctl.d) — Directory of files that set kernel parameters at boot; sysctl --load applies one file immediately. The local_rag Ansible role writes 90-local-rag-inotify.conf only when local_rag_inotify_max_user_watches is set. *See also: max_user_watches.*
+
 **SyslogIdentifier** — systemd directive that sets the identifier attached to the log lines of a service; local-rag uses local-rag-api, local-rag-mcp and local-rag-index. *See also: journald.*
 
 **systemd Sandboxing** (ProtectSystem, ProtectHome, NoNewPrivileges, CapabilityBoundingSet, PrivateTmp) — A set of systemd unit directives that restrict a service's file system, privileges, system calls, network, and resources; it can be assessed with systemd-analyze security. *See also: seccomp, IPAddressDeny.*
@@ -16198,6 +16824,8 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **TableFormer** — A table structure recognition model (rows, columns, merged cells) used in the Docling pipeline. *See also: Docling, Table Serialization.*
 
 **Taint analysis** — Tracking of data flow from an untrusted source to a dangerous sink to detect potential vulnerabilities. *See also: Code Property Graph.*
+
+**Targeted reindexing** (index_paths) — Incremental update of only the listed files and directories of a collection, with the same rules as a full run: new or modified files are indexed, missing paths and every file under a missing directory are dropped.
 
 **Telemetry** — Usage data sent by a client to its vendor; disable it explicitly (DISABLE_TELEMETRY, analytics.enabled = false, usageStatisticsEnabled, telemetryOptOut…) in a sovereign deployment.
 
@@ -16290,6 +16918,12 @@ Definitions of the technical terms used in this document, in alphabetical order.
 **WAL mode** (Write-Ahead Logging) — SQLite journaling mode that allows concurrent reads during a write and consistent recovery after an interruption.
 
 **WAND** (Block-Max WAND, Weak AND) — Inverted-index traversal algorithms that skip documents unable to enter the top-k by using upper bounds on scores. *See also: Inverted index.*
+
+**Watch mode** (local_rag_watch_mode) — Per-collection state of the file watcher: inotify (real time), poll (network or FUSE filesystem, or watch limit reached), disabled (watch = false), or error. The local_rag_watch_mode gauge is 1 for the current mode. *See also: Gauge, Alerting rule.*
+
+**Watchdog** (WatchdogSec, WATCHDOG=1, systemd watchdog) — systemd supervision in which a service must send WATCHDOG=1 more often than WatchdogSec=; otherwise systemd considers it hung, kills it, and restarts it according to Restart=. *See also: sd_notify.*
+
+**Watcher status file** (watch-status.json) — JSON file rewritten atomically by the file watcher every watch.heartbeat_s, with its heartbeat, inotify usage, and per-collection mode, backlog, and last result. The API serves it and derives the local_rag_watch_* metrics from it. *See also: File watcher.*
 
 **Webchat** — Conversational web interface served locally by the API, which displays the streamed answer and its cited sources.
 

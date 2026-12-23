@@ -1,0 +1,40 @@
+# Container configuration (mounted read-only at /etc/local-rag/config.toml).
+# Secrets are NOT here: they come from Docker secrets (see compose.yaml and init-secrets.sh).
+# LLM and embedding URLs and models are overridden by environment variables in compose.yaml.
+
+[paths]
+db = "/var/lib/local-rag/index.db"
+data_dir = "/var/lib/local-rag"
+
+[llm]
+context_window = 8192
+max_tokens = 1024
+
+[embeddings]
+enabled = true
+
+[api]
+# 0.0.0.0 inside the container; compose publishes the port on the host's loopback only.
+host = "0.0.0.0"
+port = 8780
+# Names under which the API is reached: the host browser through the published port,
+# and Prometheus through the compose network (Host/Origin checks, DNS rebinding protection).
+allowed_origins = ["http://localhost:8780", "http://127.0.0.1:8780", "http://local-rag:8780"]
+
+[mcp]
+host = "0.0.0.0"
+port = 8765
+
+[security]
+# Sources added from the admin UI must live under /sources (the bind-mounted directory).
+source_roots = ["/sources"]
+
+# Demo collection: the directory mounted at /sources (SOURCES_DIR in compose, default: this
+# repository's documentation). Watched by the inotify watcher: drop a file there on the host
+# and it becomes searchable a few seconds later.
+[collections.docs]
+path = "/sources"
+groups = ["public"]
+include = ["*.md", "*.txt", "*.rst", "*.py", "*.c", "*.h", "*.go", "*.rs", "*.ts", "*.js", "*.sh", "*.toml", "*.yaml", "*.yml"]
+watch = true
+schedule = "daily"

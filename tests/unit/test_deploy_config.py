@@ -53,7 +53,8 @@ class ConfigExampleTest(unittest.TestCase):
                     self.assertIn(key, DEFAULTS[section], f"{section}.{key}")
 
     def test_collections_schema(self):
-        allowed = {"path", "groups", "include", "exclude", "schedule"}
+        # Source fields (CONTRACTS.md §2.1) plus the internal "managed_by" set by the registry.
+        allowed = {"path", "groups", "include", "exclude", "schedule", "watch", "description", "managed_by"}
         self.assertTrue(self.cfg["collections"])
         for name, col in self.cfg["collections"].items():
             self.assertLessEqual(set(col), allowed, name)
@@ -88,3 +89,35 @@ class SecretsExampleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnvOverrideTest(unittest.TestCase):
+    """Environment overrides keep the type of their default (compose.llamacpp.yaml relies on them)."""
+
+    def _load(self, **env: str) -> dict:
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("LOCAL_RAG_")}
+        clean.update(env)
+        with mock.patch.dict(os.environ, clean, clear=True):
+            return load_config([])
+
+    def test_rerank_overrides(self):
+        cfg = self._load(LOCAL_RAG_RERANK="true", LOCAL_RAG_RERANK_URL="http://rerank:8080/v1",
+                         LOCAL_RAG_RERANK_MODEL="bge-reranker-v2-m3")
+        self.assertIs(cfg["rerank"]["enabled"], True)
+        self.assertEqual(cfg["rerank"]["base_url"], "http://rerank:8080/v1")
+        self.assertEqual(cfg["rerank"]["model"], "bge-reranker-v2-m3")
+
+    def test_bool_spellings(self):
+        for raw, want in (("1", True), ("on", True), ("YES", True), ("0", False), ("off", False), ("no", False)):
+            with self.subTest(raw=raw):
+                self.assertIs(self._load(LOCAL_RAG_RERANK=raw)["rerank"]["enabled"], want)
+
+    def test_invalid_values_are_config_errors(self):
+        from local_rag.config import ConfigError
+        with self.assertRaises(ConfigError):
+            self._load(LOCAL_RAG_RERANK="maybe")
+        with self.assertRaises(ConfigError):
+            self._load(LOCAL_RAG_API_PORT="http")
+
+    def test_int_override(self):
+        self.assertEqual(self._load(LOCAL_RAG_API_PORT="9000")["api"]["port"], 9000)

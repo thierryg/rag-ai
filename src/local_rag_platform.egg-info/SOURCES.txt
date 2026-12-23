@@ -16,12 +16,14 @@ src/local_rag/models.py
 src/local_rag/rag.py
 src/local_rag/rerank.py
 src/local_rag/service.py
+src/local_rag/sources.py
 src/local_rag/vectors.py
 src/local_rag/api/__init__.py
 src/local_rag/api/config_admin.py
 src/local_rag/api/jobs.py
 src/local_rag/api/security.py
 src/local_rag/api/server.py
+src/local_rag/api/sources_admin.py
 src/local_rag/api/static/admin.html
 src/local_rag/api/static/admin.js
 src/local_rag/api/static/app.js

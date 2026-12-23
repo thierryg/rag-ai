@@ -11,6 +11,7 @@
   notify:
     - Restart local-rag-api
     - Restart local-rag-mcp
+    - Restart local-rag-watch
 
 - name: Write secrets from the vault (values hidden)
   ansible.builtin.template:
@@ -24,6 +25,7 @@
   notify:
     - Restart local-rag-api
     - Restart local-rag-mcp
+    - Restart local-rag-watch
 
 - name: Generate secrets on the host when absent (values never displayed or overwritten)
   ansible.builtin.command:

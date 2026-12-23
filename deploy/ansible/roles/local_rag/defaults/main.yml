@@ -19,6 +19,12 @@ local_rag_manage_packages: true
 local_rag_manage_services: true
 local_rag_index_timer_enabled: true
 local_rag_backup_timer_enabled: true
+# inotify watcher (local-rag-watch.service): reindexes new and changed source files.
+local_rag_watch_enabled: true
+# Opt-in: value written to /etc/sysctl.d/90-local-rag-inotify.conf for
+# fs.inotify.max_user_watches (one watch per watched directory). 0 = leave the kernel
+# setting untouched (and remove the file if this role wrote it earlier).
+local_rag_inotify_max_user_watches: 0
 
 # --- Secrets -----------------------------------------------------------------
 # Mapping NAME -> value, normally from an ansible-vault file (group_vars/*/vault.yml).
@@ -50,8 +56,15 @@ local_rag_default_groups: [public]
 # the role adds the "local-rag" service account with admin = true, which the
 # reindexing timer needs ("local-rag index --all" exits with code 5 otherwise).
 local_rag_users: {}
-# Collections: name -> {path, groups, include, exclude, schedule}; include/exclude are glob lists.
+# Collections: name -> {path, groups, include, exclude, schedule, watch, description};
+# include/exclude are glob lists, watch (bool) enables real-time reindexing.
 local_rag_collections: {}
+# Runtime-managed sources policy (admin UI / API, CONTRACTS.md §2.1).
+# Allowed parent directories for sources added at run time; [] = anywhere readable.
+local_rag_source_roots: []
+# Watcher settings rendered into [watch] (see config.example.toml).
+local_rag_watch_debounce_s: 2.0
+local_rag_watch_poll_fallback_s: 300
 
 # --- tree-sitter grammars (opt-in, network access to GitHub) ------------------
 # Downloaded once at deployment time into /var/lib/local-rag/grammars, never at run time.

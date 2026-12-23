@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" role="img" aria-label="local-rag">
+  <title>local-rag</title>
+  <defs>
+    <linearGradient id="lr-bg3" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3d72e6"/>
+      <stop offset="1" stop-color="#1b3a8f"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#lr-bg3)"/>
+  <rect x="12" y="14" width="32" height="6" rx="3" fill="#fff"/>
+  <rect x="12" y="26" width="24" height="6" rx="3" fill="#fff" fill-opacity=".85"/>
+  <rect x="12" y="38" width="15" height="6" rx="3" fill="#fff" fill-opacity=".7"/>
+  <circle cx="40" cy="38" r="10.5" fill="url(#lr-bg3)" stroke="#fff" stroke-width="5"/>
+  <path d="M47.8 45.8 54 52" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="40" cy="38" r="3.8" fill="#7ee3c6"/>
+  <text x="78" y="43" font-family="DejaVu Sans, Inter, system-ui, sans-serif" font-size="30" font-weight="700" fill="#e8edf7">local<tspan fill="#7aa2ff">-rag</tspan></text>
+</svg>

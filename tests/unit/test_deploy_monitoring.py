@@ -61,7 +61,7 @@ def pandoc_anchor(title: str) -> str:
 
 class ContractTest(unittest.TestCase):
     def test_contract_parsed(self):
-        self.assertEqual(len(contract_metrics()), 12)
+        self.assertEqual(len(contract_metrics()), 18)
 
 
 class DashboardTest(unittest.TestCase):
@@ -134,13 +134,28 @@ class UnitsTest(unittest.TestCase):
                  "ReadWritePaths=/var/lib/local-rag")
 
     def test_system_units(self):
-        for name, ident in (("api", "local-rag-api"), ("mcp", "local-rag-mcp"), ("index", "local-rag-index")):
+        for name, ident in (("api", "local-rag-api"), ("mcp", "local-rag-mcp"), ("index", "local-rag-index"),
+                            ("watch", "local-rag-watch")):
             text = (ROOT / "deploy" / "systemd" / "system" / f"local-rag-{name}.service").read_text()
             for line in self.HARDENING:
                 self.assertIn(f"\n{line}\n", text, f"{name}: {line}")
             self.assertIn("EnvironmentFile=/etc/local-rag/secrets.env", text)
             self.assertIn(f"SyslogIdentifier={ident}", text)
             self.assertIn("User=local-rag", text)
+
+    def test_watch_units(self):
+        """local-rag-watch: sd_notify readiness, watchdog, no restart loop on config/ACL errors."""
+        for kind, wanted in (("system", "multi-user.target"), ("user", "default.target")):
+            text = (ROOT / "deploy" / "systemd" / kind / "local-rag-watch.service").read_text()
+            for line in ("Type=notify", "NotifyAccess=main", "WatchdogSec=60", "Restart=on-failure",
+                         "RestartPreventExitStatus=2 5", "SyslogIdentifier=local-rag-watch",
+                         "MemoryDenyWriteExecute=yes", "SystemCallFilter=@system-service"):
+                self.assertIn(f"\n{line}\n", text, f"{kind}: {line}")
+            self.assertRegex(text, r"\nExecStart=\S+/\.venv/bin/local-rag watch\n")
+            # [Install] must be the last section, after the hardening options.
+            self.assertTrue(text.rstrip().endswith(f"[Install]\nWantedBy={wanted}"), kind)
+            # /proc/sys must stay visible to read fs.inotify.max_user_watches.
+            self.assertNotIn("\nProcSubset=pid", text, kind)
 
     def test_user_units_match_system_units(self):
         sysdir, userdir = ROOT / "deploy" / "systemd" / "system", ROOT / "deploy" / "systemd" / "user"

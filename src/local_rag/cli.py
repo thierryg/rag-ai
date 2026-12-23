@@ -11,6 +11,9 @@ Subcommands::
     local-rag grammars list | download <language>...     tree-sitter grammars (explicit download)
     local-rag mcp [--transport stdio|streamable-http]    MCP server
     local-rag remove <name> --yes                        remove a collection from the index
+    local-rag watch [--once] [-c NAME]... [-v]           reindex changed files (inotify watcher)
+    local-rag up [--with-mcp] [--background] | down | ps local supervisor (no systemd)
+    local-rag token admin|api|mcp                        print an API token (secret)
 
 Principal: the operating-system user (groups ``security.users.<name>.groups``, otherwise
 ``security.default_groups``). Administration commands require ``admin = true`` as soon as
@@ -32,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .config import ConfigError, default_db_path, load_config
+from .config import ConfigError, config_files, default_db_path, load_config
 from .embeddings import EmbeddingError
 from .index import IndexError_
 from .rag import LLMError
@@ -219,7 +222,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("--db", type=Path, default=None, help="SQLite index path (default: configuration)")
     p.add_argument("-v", "--verbose", action="store_true")
-    p.epilog = "other commands: " + ", ".join(f"{k} ({v[1]})" for k, v in DELEGATED.items())
+    p.epilog = "other commands: " + ", ".join(
+        f"{k} ({v})" for k, v in [*((k, v[1]) for k, v in DELEGATED.items()), *SUPERVISOR_COMMANDS.items()])
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("index", help="index a directory or every collection (incremental)")
@@ -280,11 +284,24 @@ DELEGATED = {
     "serve": ("local_rag.api.server", "HTTP API, webchat and admin UI"),
     "doctor": ("local_rag.hardware", "hardware diagnosis and model recommendation"),
     "models": ("local_rag.models", "model catalog"),
+    "watch": ("local_rag.watcher", "reindex changed files automatically (inotify)"),
+}
+
+
+# Local process supervisor (portable installs, no systemd): local_rag.supervisor.
+SUPERVISOR_COMMANDS = {
+    "up": "run serve + watch (+ mcp), --background to detach",
+    "down": "stop the background supervisor",
+    "ps": "supervisor and children status",
+    "token": "print an API token (admin, api, mcp)",
 }
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in SUPERVISOR_COMMANDS:
+        from .supervisor import main as supervisor_main
+        return supervisor_main(argv)
     if argv and argv[0] in DELEGATED:
         import importlib
         try:
@@ -302,13 +319,14 @@ def main(argv: list[str] | None = None) -> int:
         extra = ["--db", str(args.db)] if args.db else []
         return mcp_main(extra + ["--transport", args.transport, "--host", args.host, "--port", str(args.port)])
     try:
-        cfg = load_config()
+        files = config_files()
+        cfg = load_config(files)
     except ConfigError as exc:
         print(Style.err("configuration: ") + str(exc), file=sys.stderr)
         return 2
     cfg["paths"]["db"] = str(args.db or default_db_path())
     try:
-        svc = RagService(cfg)
+        svc = RagService(cfg, config_paths=files)
     except IndexError_ as exc:
         print(Style.err("error: ") + str(exc), file=sys.stderr)
         return 1

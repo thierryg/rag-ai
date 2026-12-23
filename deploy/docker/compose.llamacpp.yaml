@@ -1,0 +1,116 @@
+# RAG-tuned local inference with llama.cpp (llama-server) instead of the bundled Ollama container:
+# three dedicated servers, one per role of the RAG pipeline, all on CPU, none published on the host.
+#
+#   llm     granite-4.0-micro (IBM, 3B, Apache-2.0) Q4_K_M: trained for grounded answers over
+#           retrieved passages (RAG) and citations, multilingual (English, French, German...)
+#   embed   bge-m3 Q8_0: same embedding model as the Ollama stack (dense, 1024 dim., 8k tokens)
+#   rerank  bge-reranker-v2-m3 Q8_0: cross-encoder that rescores the best hybrid candidates
+#           (/v1/rerank, llama-server --reranking); reranking is enabled in local-rag
+#
+# Local test stack:     deploy/docker/rag-local.sh up --llamacpp      (or ./docker-up.sh --llamacpp)
+# By hand:              docker compose -f compose.yaml -f deploy/docker/compose.llamacpp.yaml up --build -d
+#                       (add -f deploy/docker/compose.local.yaml BEFORE this file for the local stack)
+#
+# Models are downloaded once from Hugging Face into the llama-models volume at the first start
+# (about 3.2 GB in all), then loaded from it; no Hugging Face token is needed (public repositories).
+# Choose other GGUF models with LLAMA_LLM_HF / LLAMA_EMBED_HF / LLAMA_RERANK_HF ("repo:quant").
+# Changing the embedding model requires an empty index: rag-local.sh purge, or another volume.
+# Threads (default 8 + 4 + 12: reranking and generation run one after the other) can be tuned with LLAMA_LLM_THREADS, LLAMA_EMBED_THREADS, LLAMA_RERANK_THREADS.
+
+x-llama: &llama
+  image: ghcr.io/ggml-org/llama.cpp:${LLAMACPP_TAG:-server}
+  volumes:
+    - llama-models:/models
+  environment: &llama-env
+    LLAMA_CACHE: /models              # where -hf downloads go (persistent volume)
+    LLAMA_ARG_HOST: 0.0.0.0           # reachable on the compose network only (no ports: section)
+    LLAMA_ARG_PORT: "8080"
+  tmpfs:
+    - /tmp:size=64m
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]   # 503 while downloading/loading
+    interval: 10s
+    timeout: 5s
+    retries: 360                      # first start: the model download can take a while
+  restart: unless-stopped
+
+services:
+  ollama:
+    profiles: [bundled-llm]           # not started with this file
+  ollama-pull:
+    profiles: [bundled-llm]
+
+  llm:
+    <<: *llama
+    command:
+      - -hf
+      - ${LLAMA_LLM_HF:-ibm-granite/granite-4.0-micro-GGUF:Q4_K_M}
+      - --alias
+      - ${LLM_MODEL:-granite-4.0-micro}
+      - --jinja                       # the model's own chat template (system prompt, documents)
+      - --ctx-size
+      - "${LLAMA_LLM_CTX:-8192}"      # = [llm] context_window of local-rag
+      - --parallel
+      - "1"                           # one slot owns the whole context (single user)
+      - --threads
+      - "${LLAMA_LLM_THREADS:-8}"
+
+  embed:
+    <<: *llama
+    command:
+      - -hf
+      - ${LLAMA_EMBED_HF:-ggml-org/bge-m3-Q8_0-GGUF:Q8_0}
+      - --alias
+      - ${EMBED_MODEL:-bge-m3}
+      - --embedding
+      - --pooling
+      - cls                           # bge-m3 dense vector = [CLS] token
+      - --ctx-size
+      - "8192"
+      - --batch-size
+      - "8192"
+      - --ubatch-size
+      - "8192"                        # a whole chunk in one micro-batch (required for embeddings)
+      - --threads
+      - "${LLAMA_EMBED_THREADS:-4}"
+
+  rerank:
+    <<: *llama
+    command:
+      - -hf
+      - ${LLAMA_RERANK_HF:-gpustack/bge-reranker-v2-m3-GGUF:Q8_0}
+      - --alias
+      - ${RERANK_MODEL:-bge-reranker-v2-m3}
+      - --reranking
+      - --ctx-size
+      - "8192"
+      - --batch-size
+      - "8192"
+      - --ubatch-size
+      - "8192"
+      - --threads
+      - "${LLAMA_RERANK_THREADS:-12}"
+
+  local-rag:
+    depends_on: !override
+      llm: {condition: service_healthy}
+      embed: {condition: service_healthy}
+      rerank: {condition: service_healthy}
+    environment:
+      LOCAL_RAG_LLM_URL: http://llm:8080/v1
+      LOCAL_RAG_LLM_MODEL: ${LLM_MODEL:-granite-4.0-micro}
+      LOCAL_RAG_EMBED_URL: http://embed:8080/v1
+      LOCAL_RAG_EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      LOCAL_RAG_RERANK: "true"
+      LOCAL_RAG_RERANK_URL: http://rerank:8080/v1
+      LOCAL_RAG_RERANK_MODEL: ${RERANK_MODEL:-bge-reranker-v2-m3}
+    volumes:
+      # Own index: vectors from another engine or quantization must not mix with the Ollama ones.
+      - rag-data-llamacpp:/var/lib/local-rag
+
+volumes:
+  llama-models:
+  rag-data-llamacpp:

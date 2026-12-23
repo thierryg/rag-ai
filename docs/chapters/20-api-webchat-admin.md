@@ -13,7 +13,9 @@ The server is built on Starlette and uvicorn (the optional `server` extra). Ever
 | JSON API: collections, search, ask (JSON or SSE), source lines | Implemented, tested | `local_rag.api.server` |
 | OpenAI-compatible `/v1/models` and `/v1/chat/completions` (streamed and not) | Implemented, tested with a real Ollama | `local_rag.api.server` |
 | Webchat (vanilla HTML, CSS and JS, no CDN) | Implemented, visually checked | `local_rag/api/static` |
-| Admin UI: status, collections, reindexing, configuration editor | Implemented, visually checked | `local_rag/api/static` |
+| Admin shell: dashboard, sources, index and jobs, search and chat, models and hardware, configuration, watcher, security | Implemented, visually checked | `local_rag/api/static` |
+| Source management without restart (add, edit, reindex, remove, purge) | Implemented, tested end to end | `local_rag.api.sources_admin` |
+| Live admin notifications (SSE) and watcher monitoring | Implemented, tested | `local_rag.api.events` |
 | Prometheus metrics in the standard library | Implemented, tested | `local_rag.metrics` |
 | Per-user tokens and groups | **Not implemented**: one API token and one admin token | — |
 | Tool calling through `/v1/chat/completions` | **Not implemented**: `tools` is ignored | — |
@@ -143,12 +145,26 @@ The non-streamed response is a `chat.completion` object. Its `usage` field holds
 |---|---|---|
 | `GET /` | None (static page) | Webchat; disabled by `api.webchat = false` |
 | `GET /admin` | None (static shell, no data) | Admin UI; disabled by `api.admin_ui = false`. Every data call requires the admin token |
-| `GET /static/*` | None | JS, CSS and icon files |
+| `GET /static/*` | None | JS, CSS, logo and icon files; `site.webmanifest` is served as `application/manifest+json` |
+| `GET /favicon.ico` | None | ICO favicon (16, 32 and 48 px), for browsers that request it at the root |
 | `GET /api/v1/admin/config` | Admin | `{path, source, writable, reason, toml}` |
 | `PUT /api/v1/admin/config[?dry_run=1]` | Admin | Raw TOML body, or JSON `{"toml": ...}`; validates, backs up, then writes atomically |
 | `POST /api/v1/admin/index` | Admin | `{collection, path?}`; returns 202 with a job and a `Location` header |
 | `GET /api/v1/admin/index` and `GET /api/v1/admin/index/{job_id}` | Admin | Job list or a single job: `queued`, `running`, `done` or `error`, plus the report |
 | `GET /api/v1/admin/status` | Admin | Health, collections (indexed and declared), LLM, embeddings and reranker state, models listed by the LLM server, recent jobs |
+| `GET /api/v1/admin/sources` | Admin | Every source with its definition, index counters, watcher state and current job; plus `watch`, `warnings`, `sources_file`, `policy` |
+| `POST /api/v1/admin/sources` | Admin | Creates a source and starts its first index job; 201 with `{source, job_id, job, warnings}` and a `Location` header |
+| `PUT /api/v1/admin/sources/{name}` | Admin | Partial update; a change of `path`, `include` or `exclude` starts a reindex. The name cannot change |
+| `DELETE /api/v1/admin/sources/{name}[?purge_index=1]` | Admin | Removes the definition; with `purge_index=1`, the body `{"confirm": "<name>"}` is required and the indexed content is deleted |
+| `POST /api/v1/admin/sources/{name}/reindex` | Admin | 202 with a job |
+| `POST /api/v1/admin/sources/check-path` | Admin | `{path}`; returns `{ok, errors, file_estimate, sandbox_hint}` without writing anything |
+| `POST /api/v1/admin/sources/browse` | Admin | `{path}` (empty: starting point); returns the sub-directories visible to the service, `{path, parent, roots, directories, truncated, selectable, errors, notice}`. File names are never returned |
+| `GET /api/v1/admin/watch` | Admin | Watcher status file, liveness (`up`, `age_s`, `reason`) and per-collection state |
+| `GET /api/v1/admin/events` | Admin | Server-Sent Events stream of notifications; honors `Last-Event-ID`; `?drain=1` returns the backlog and closes |
+| `GET /api/v1/admin/hardware[?refresh=1]` | Admin | CPU, memory, GPU, disk, local LLM servers and clients; cached for 60 s |
+| `GET /api/v1/admin/models/recommend?users=&context=` | Admin | Catalog recommendations per role and fit of the configured models |
+| `GET /api/v1/admin/security` | Admin | Token variables (set or not, never their values), groups, users, source policy, network settings |
+| `GET /api/v1/admin/metrics` | Admin | JSON snapshot of the counters used by the dashboard |
 
 When `path` is omitted, `POST /api/v1/admin/index` uses `collections.<name>.path` from the configuration, or else the root already recorded in the index.
 
@@ -167,14 +183,18 @@ Every error uses one JSON shape. It is close to the OpenAI error object, so Open
 |---|---|---|
 | 400 | `invalid_json`, `invalid_parameter` | Malformed body or parameter |
 | 401 | `unauthorized` | Missing or invalid Bearer token (`WWW-Authenticate: Bearer`) |
+| 400 | `confirmation_required` | Purge requested without `{"confirm": "<name>"}` matching the source name |
 | 403 | `forbidden`, `admin_disabled`, `access_denied`, `invalid_origin` | Role, ACL or origin refused |
-| 404 | `not_found`, `model_not_found` | Unknown route, file, job or model |
+| 404 | `not_found`, `model_not_found` | Unknown route, file, job, source or model |
 | 409 | `config_not_writable`, `config_not_designated`, `job_running` | Server-side state prevents the action |
+| 409 | `source_exists`, `source_read_only` | Source name already used, or source defined in `config.toml` (`managed_by = "config"`) |
 | 413 | `payload_too_large` | Body larger than `api.max_body_bytes` |
 | 421 | `invalid_host` | `Host` header not allowed (DNS rebinding) |
 | 422 | `invalid_config` | Configuration refused; `details.errors` and `details.warnings` list the reasons |
+| 422 | `invalid_source` | Source refused by the policy; `details.errors` lists the messages and `details.fields` maps them to form fields |
 | 429 | `rate_limited` | Rate limit reached; `Retry-After` header |
 | 502 | `llm_unavailable` | LLM server unreachable or in error |
+| 503 | `catalog_unavailable` | Model catalog could not be loaded for `models/recommend` |
 
 ## Examples with curl
 
@@ -206,6 +226,15 @@ curl -s -X PUT -H "Authorization: Bearer $LOCAL_RAG_ADMIN_TOKEN" -H 'Content-Typ
      --data-binary @config.toml "$BASE/api/v1/admin/config?dry_run=1"
 curl -s -X POST -H "Authorization: Bearer $LOCAL_RAG_ADMIN_TOKEN" -H 'Content-Type: application/json' \
      -d '{"collection": "docs"}' $BASE/api/v1/admin/index
+
+# sources (admin token)
+ADM=(-H "Authorization: Bearer $LOCAL_RAG_ADMIN_TOKEN" -H 'Content-Type: application/json')
+curl -s "${ADM[@]}" -d '{"path": "/srv/docs/wiki"}' $BASE/api/v1/admin/sources/check-path
+curl -s "${ADM[@]}" -d '{"name": "wiki", "path": "/srv/docs/wiki", "groups": ["ops"],
+     "include": ["*.md"], "watch": true}' $BASE/api/v1/admin/sources
+curl -s -X PUT "${ADM[@]}" -d '{"exclude": ["drafts/**"]}' $BASE/api/v1/admin/sources/wiki
+curl -s -X DELETE "${ADM[@]}" -d '{"confirm": "wiki"}' "$BASE/api/v1/admin/sources/wiki?purge_index=1"
+curl -sN -H "Authorization: Bearer $LOCAL_RAG_ADMIN_TOKEN" $BASE/api/v1/admin/events
 ```
 
 ## Client configuration for RAG-as-a-model
@@ -273,12 +302,112 @@ The webchat is a static page built from `index.html`, `common.js`, `app.js` and 
 
 ## Admin UI
 
-The admin UI (`/admin`) asks for `LOCAL_RAG_ADMIN_TOKEN` and then shows:
+### Shell layout
 
-- status cards for the index, the LLM, the embeddings and the reranker: enabled or disabled, reachable or not, model, URL with any credentials stripped, and probe latency;
-- the models listed by the LLM server, with the configured model marked;
-- the collections, indexed or only declared, with a **Reindex** button that starts a background job and a job list refreshed while jobs run;
-- a TOML editor with **Validate** (dry run) and **Save** buttons; server-side errors and warnings appear below the editor.
+The admin UI (`/admin`) is a full-screen application shell. It asks for `LOCAL_RAG_ADMIN_TOKEN`, keeps it in `sessionStorage`, and never stores data in `localStorage`. The visual design is specific to local-rag. The logo mark (`static/brand/mark.svg`) appears in the notification bar, on the sign-in screen, in the About dialog and in the webchat header; the "local-rag" wordmark next to it is HTML text whose color follows the theme. Both pages declare the SVG and ICO favicons, an Apple touch icon, the web app manifest and a light and a dark `theme-color`.
+
+```mermaid
+flowchart TB
+    subgraph TOP["Notification bar (top)"]
+        T1["Product and app title"] --- T2["Global search (Ctrl+K)"] --- T3["Bell, unread count"] --- T4["Clock, theme, sign out"]
+    end
+    subgraph MID["Workspace"]
+        D["Dock: one launcher per app (left rail, bottom dock on phones)"] --- W1["Pane 1: tabbed apps"]
+        W1 ---|"resizable splitter"| W2["Pane 2: optional, desktop only"]
+    end
+    subgraph BOT["Status bar (bottom)"]
+        B1["API, LLM, embeddings, reranker"] --- B2["Watcher, index, jobs"] --- B3["Version, live connection"]
+    end
+    TOP --> MID --> BOT
+    NC["Notification center (slide-in panel)"] -.->|"opened by the bell"| TOP
+```
+*Figure: layout of the admin shell. The status bar items open the matching app; the bell opens the notification center.*
+
+*Table: shell regions.*
+
+| Region | Content |
+|---|---|
+| Notification bar | Product name, active app, global search (runs `/api/v1/search` in the Search & Chat app), bell with unread count, clock, light or dark theme, sign out. Toasts appear under it |
+| Dock | Eight launchers with their own inline SVG icons; `Alt+1` to `Alt+9` open them |
+| Workspace | On screens of 960 px and wider, two panes side by side with a draggable or keyboard-driven splitter; each pane holds tabs. The layout is kept in `sessionStorage`. Tablets use one pane; phones (600 px and below) show one app at a time and move the dock to the bottom |
+| Status bar | API, LLM model and latency, embeddings, reranker, watcher mode and pending paths, index size and age, running jobs, version, event-stream state |
+| Notification center | History of the admin events, mark as read, clear |
+| About dialog | Opened from the logo in the notification bar or the **About** launcher at the bottom of the dock: logo, version, server uptime, number of collections |
+
+*Table: admin apps.*
+
+| App | Content |
+|---|---|
+| Dashboard | KPI tiles (documents, chunks, collections, questions per hour, LLM error rate, watcher) with sparklines sampled every 5 s since page load, services, recent notifications, recent jobs |
+| Sources | Table of sources with index and watcher state; add, edit, reindex and remove dialogs (see [Managing sources](#managing-sources)) |
+| Index & jobs | Indexed collections with **Reindex** and **Purge**, and the job history with reports |
+| Search & Chat | Ask (streamed answer with citations) or raw search, retrieval mode, collection filter; it reuses the webchat component from `common.js` |
+| Models & hardware | Detected hardware, local LLM servers and protocols, compatible clients, fit of the configured models, catalog recommendations |
+| Configuration | TOML editor with **Validate** and **Save** |
+| Watcher | Liveness, heartbeat, inotify watch usage, guidance for down, polling or error states, per-collection table |
+| Security | Token variables (set or not), groups, users, source policy, network settings. Read-only |
+
+Polling stops while the tab is hidden. Keyboard support: `Ctrl+K` focuses the search, `Esc` closes dialogs and the notification center, and the arrow keys move between tabs. Animations are disabled under `prefers-reduced-motion`.
+
+### Live notifications
+
+`GET /api/v1/admin/events` streams notifications as Server-Sent Events. `EventSource` cannot send an `Authorization` header, so the page reads the stream with `fetch` and sends `Last-Event-ID` when it reconnects. Each event looks like this:
+
+```text
+id: 42
+event: notification
+data: {"id": 42, "ts": 1797671354.7, "level": "success", "source": "index", "title": "Indexing of wiki finished", "message": "12 indexed, 0 deleted", "link_app": "index"}
+```
+
+The server keeps the last 200 events in a ring buffer and sends a comment line every 15 s as a heartbeat. Events come from index jobs, source changes, configuration saves, LLM, embedding and reranker errors (throttled), and from the watcher. A background task reads the watcher status file every 2 s and publishes up and down transitions, mode changes, new errors and the number of files that the watcher indexed. A client whose `Last-Event-ID` is larger than the newest server id (the server restarted) receives the whole buffer again.
+
+### Managing sources
+
+A source is a named directory with its access groups, include and exclude globs, a watch flag, an optional schedule and a description. Sources created from the admin UI are stored in the managed sources file (`paths.sources_file`), not in `config.toml`, and are tagged `managed_by = "admin"`. Sources declared in `config.toml` appear with a lock badge: they are read-only in the UI, and the API answers `409 source_read_only`. Every change is applied without a restart: the server reloads the configuration of its `RagService`, and the watcher service detects the changed file and starts or stops watching the directory.
+
+```mermaid
+sequenceDiagram
+    participant A as "Admin (browser)"
+    participant S as "local-rag serve"
+    participant F as "Managed sources file"
+    participant J as "Index job"
+    participant W as "local-rag watch"
+    A->>S: "POST /sources/check-path {path}"
+    S-->>A: "{ok, errors, file_estimate, sandbox_hint}"
+    A->>S: "POST /sources {name, path, groups, include, watch}"
+    S->>S: "policy check (source_roots, denied paths)"
+    S->>F: "atomic write"
+    S->>S: "reload_config()"
+    S->>J: "index the new collection"
+    S-->>A: "201 {source, job_id}"
+    J-->>S: "job done"
+    S-->>A: "SSE: Indexing of the source finished"
+    W->>F: "detects the changed file"
+    W->>W: "adds inotify watches for the new directory"
+    Note over W: "a file created later is indexed after watch.debounce_s"
+    W-->>S: "status file: files_indexed grows"
+    S-->>A: "SSE: N files indexed"
+```
+*Figure: adding a source from the admin UI, from the path check to the first files picked up by the watcher.*
+
+The workflow in the Sources app:
+
+1. **Add source** opens a form. **Browse** opens a directory chooser and fills in the path; it lists what the service itself can see, inside the source policy, so in a container only the mounted directories appear. **Check path** calls `check-path`, which validates the path against the policy and counts files (at most 20,000 entries or 2 s, symbolic links not followed).
+2. **Save** writes the managed file and starts the first index job. Field errors appear inline under each field (`details.fields` of the `invalid_source` error).
+3. **Edit** changes any field except the name. A change of `path`, `include` or `exclude` starts a reindex.
+4. **Reindex** starts a job for one source.
+5. **Remove** deletes the definition and keeps the indexed content by default. **Also delete the indexed content** requires typing the source name; the API needs `?purge_index=1` and `{"confirm": "<name>"}`. A purge is refused with `409 job_running` while a job runs on that source.
+
+*Table: security controls on source management.*
+
+| Control | Rule |
+|---|---|
+| Authentication | Admin token only, with the same Host, Origin and body-size checks as the other admin routes |
+| Source policy | `security.source_roots` (when set, the path must be inside one root) and `security.denied_source_paths` plus the index directory |
+| Service visibility | The path is checked as the service account sees it; a path that only the admin user can read is rejected |
+| Sandbox hint | For a path under `/home`, `/root` or `/run/user` that the service cannot see, `check-path` returns a systemd drop-in with `ProtectHome=tmpfs` and `BindReadOnlyPaths=<path>` for the four units, plus `setfacl` commands for the `local-rag` group. The server never applies them |
+| Purge confirmation | Typed source name in the UI and `{"confirm": "<name>"}` in the API |
+| Read-only definitions | Sources from `config.toml` cannot be changed or removed through the API |
 
 The configuration editor applies this pipeline:
 
@@ -289,7 +418,7 @@ The configuration editor applies this pipeline:
 5. back up the current file as `config.toml.<UTC timestamp>.bak`, in the same directory;
 6. write a temporary file in the same directory, call `fsync`, keep the original file mode, then call `os.replace`.
 
-The target file is the one given by `--config`, or else `$LOCAL_RAG_CONFIG`. Without either, writing is refused with `config_not_designated`. Before any write, the server checks its permission on the directory and on the file. Under a system installation, `/etc/local-rag` is not writable by the service account, so the UI shows the file as read-only and the API returns `config_not_writable` with an explicit message. The server never tries to work around this. A saved configuration takes effect after a service restart; the response says so with `restart_required: true`.
+The target file is the one given by `--config`, or else `$LOCAL_RAG_CONFIG`. Without either, writing is refused with `config_not_designated`. Before any write, the server checks its permission on the directory and on the file. Under a system installation, `/etc/local-rag` is not writable by the service account, so the UI shows the file as read-only and the API returns `config_not_writable` with an explicit message. The server never tries to work around this. `local-rag serve` builds its `RagService` with the list of configuration files it loaded, so a saved file that is part of that list is reloaded at once: retrieval, LLM, embeddings, reranker and collections apply without a restart, and the response holds `applied: true` and `restart_required: false`. The listener settings (`api.*`) and `paths.db` are read at startup only; when they change, the response holds `restart_required: true`.
 
 ## Security model
 
@@ -311,7 +440,7 @@ The target file is the one given by `--config`, or else `$LOCAL_RAG_CONFIG`. Wit
 
 Every response carries:
 
-- `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+- `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`;
 - `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin` and a restrictive `Permissions-Policy`;
 - `Cache-Control: no-store` on the API, health and metrics routes.
@@ -330,7 +459,7 @@ The `TokenRegistry` class is the only place that maps tokens to principals. The 
 
 ## Metrics
 
-`/metrics` uses the Prometheus text format 0.0.4, generated with the standard library only. The registry subscribes to the `RagService` events (`retrieval`, `llm`, `llm_error`, `truncation_suspected`, `no_sources`, `index`) and instruments every HTTP request.
+`/metrics` uses the Prometheus text format 0.0.4, generated with the standard library only. The `local_rag_watch_*` gauges are read from the watcher status file at each scrape; when the file is missing, only `local_rag_watch_up 0` is exported. The registry subscribes to the `RagService` events (`retrieval`, `llm`, `llm_error`, `truncation_suspected`, `no_sources`, `index`) and instruments every HTTP request.
 
 *Table: exposed metrics (names frozen by the contract).*
 
@@ -348,6 +477,12 @@ The `TokenRegistry` class is the only place that maps tokens to principals. The 
 | `local_rag_index_chunks` | gauge | `collection` | Read from the index at each scrape |
 | `local_rag_index_files` | gauge | `collection` | Read from the index at each scrape |
 | `local_rag_index_last_success_timestamp_seconds` | gauge | `collection` | `index` event and admin jobs |
+| `local_rag_watch_up` | gauge | — | 1 when the watcher status file has a heartbeat younger than 3 × `watch.heartbeat_s`, otherwise 0 (also 0 when the file is missing) |
+| `local_rag_watch_heartbeat_timestamp_seconds` | gauge | — | `heartbeat_at` of the status file; no series when the file is missing |
+| `local_rag_watch_watched_directories` | gauge | `collection` | Directories under inotify watch |
+| `local_rag_watch_pending_paths` | gauge | `collection` | Changed paths waiting for the debounce delay |
+| `local_rag_watch_last_event_timestamp_seconds` | gauge | `collection` | Last file system event |
+| `local_rag_watch_mode` | gauge | `collection`, `mode` | 1 for the current mode among `inotify`, `poll`, `disabled`, `error`, 0 for the others |
 
 The `route` label is the route template, such as `/api/v1/admin/index/{job_id:str}` or `/static`. Unknown paths become `unmatched`, which keeps label cardinality bounded. Event-based metrics only move when the engine emits the matching events; the event contract belongs to the engine.
 
@@ -375,6 +510,9 @@ The server reads the `api` section and these extra keys. The extra keys are not 
 - **No usage in streams.** Streamed chat completions carry no `usage`, because the facade stream does not expose token counts.
 - **Rate limiting.** The limiter is in memory and per process; it resets on restart and is not shared across instances. Behind a proxy, per-IP accuracy depends on the proxy's `X-Forwarded-For`.
 - **Stop button.** Stopping a stream closes the HTTP connection. The thread that reads the LLM stream stops at the next fragment; the LLM server may finish the current generation on its side.
-- **Restart required.** A configuration saved from the admin UI takes effect only after a restart.
+- **Restart required for the listener.** Changes to `api.*` and `paths.db` take effect only after a restart; other sections are reloaded live.
+- **Dashboard history.** Sparklines and the questions-per-hour rate are computed in the browser from samples taken since the page was loaded; the rate needs at least 60 s of samples. The server keeps no time series: use Prometheus for history.
+- **Job progress.** Index jobs report no percentage; the UI shows an indeterminate progress bar until the report arrives.
+- **Hardware probe.** `GET /api/v1/admin/hardware` probes the usual local LLM server ports on loopback; the result is cached for 60 s.
 - **Admin page shell.** `/admin` serves its static shell without authentication. The page holds no data: every data call requires the admin token.
 - **Readiness probe.** `/readyz` checks only that the LLM server lists models; it does not run any inference.

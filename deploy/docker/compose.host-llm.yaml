@@ -1,0 +1,21 @@
+# Reuse the LLM server that already runs on the host (Ollama, llama-server, vLLM) instead of
+# the bundled Ollama container: no image or model download.
+#   docker compose -f compose.yaml -f deploy/docker/compose.host-llm.yaml up --build -d
+#
+# The RAG container shares the host network namespace so that it reaches a server that
+# listens on the host's 127.0.0.1 (Ollama's default). Ports are then those of the host:
+# the API listens on 127.0.0.1:8780 only (api.host is overridden below).
+services:
+  ollama:
+    profiles: [bundled-llm]          # not started
+  ollama-pull:
+    profiles: [bundled-llm]          # not started
+  local-rag:
+    depends_on: !reset {}
+    network_mode: host
+    ports: !reset []
+    environment:
+      LOCAL_RAG_LLM_URL: ${LLM_URL:-http://127.0.0.1:11434/v1}
+      LOCAL_RAG_EMBED_URL: ${EMBED_URL:-http://127.0.0.1:11434/v1}
+      LOCAL_RAG_API_HOST: 127.0.0.1
+    command: ["local-rag", "up"]     # MCP over HTTP would bind 0.0.0.0 on the host: left out

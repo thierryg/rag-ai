@@ -139,6 +139,39 @@ groups:
           description: "No chunk indexed: missing path, read permissions (ProtectHome) or include/exclude filters."
           runbook: "docs/chapters/22-monitoring.md#stale-index"
 
+      # Watcher (local-rag-watch.service). The API derives these gauges from the watcher
+      # status file (CONTRACTS.md §2.1): local_rag_watch_up is 0 when the heartbeat is
+      # older than 3 x watch.heartbeat_s (45 s by default).
+      - alert: LocalRagWatcherDown
+        expr: local_rag_watch_up == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "local-rag file watcher is down"
+          description: "No watcher heartbeat for 5 min: new and changed files are not reindexed until the next timer run. Check systemctl status local-rag-watch."
+          runbook: "docs/chapters/22-monitoring.md#watcher-down"
+
+      - alert: LocalRagWatcherPollingFallback
+        expr: max by (collection) (local_rag_watch_mode{mode="poll"}) == 1
+        for: 30m
+        labels:
+          severity: info
+        annotations:
+          summary: "Collection {{ $labels.collection }} is polled instead of watched with inotify"
+          description: "Network or FUSE filesystem, or fs.inotify.max_user_watches exhausted: changes are picked up every watch.poll_fallback_s."
+          runbook: "docs/chapters/22-monitoring.md#watcher-polling-fallback"
+
+      - alert: LocalRagWatcherCollectionError
+        expr: max by (collection) (local_rag_watch_mode{mode="error"}) == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Watcher cannot watch collection {{ $labels.collection }}"
+          description: "Missing or unreadable path (sandbox drop-in, permissions). See last_error in watch-status.json."
+          runbook: "docs/chapters/22-monitoring.md#watcher-collection-error"
+
   - name: local-rag.host
     rules:
       - alert: HostDiskAlmostFull

@@ -91,3 +91,28 @@ definition = "Event emitted when the prompt token count equals 2048, 4096, or 81
 name = "Gold set"
 aliases = ["gold.jsonl"]
 definition = "Versioned list of questions with expected passages and graded relevance, used to compute Recall@k, MRR, and nDCG@10 for each retrieval mode."
+
+[[term]]
+name = "Targeted reindexing"
+aliases = ["index_paths"]
+definition = "Incremental update of only the listed files and directories of a collection, with the same rules as a full run: new or modified files are indexed, missing paths and every file under a missing directory are dropped."
+
+[[term]]
+name = "Debounce"
+aliases = ["debounce_s", "watch.debounce_s"]
+definition = "Quiet period without file events that the watcher waits for before processing a collection, so a burst of writes becomes a single indexing batch."
+
+[[term]]
+name = "Event queue overflow"
+aliases = ["IN_Q_OVERFLOW"]
+definition = "inotify event signaling that the kernel queue was full and events were lost; the watcher answers with an incremental rescan of every inotify collection."
+
+[[term]]
+name = "Atomic save"
+aliases = ["save by rename"]
+definition = "Editor technique that writes a temporary file and renames it over the target; the watcher reacts to the rename (IN_MOVED_TO) and ignores the temporary name."
+
+[[term]]
+name = "Live configuration reload"
+aliases = ["reload_config"]
+definition = "RagService re-reads its configuration files and the managed sources file when their modification time changes (checked at most every 2 s), so new collections and ACL groups apply without a restart."

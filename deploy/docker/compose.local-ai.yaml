@@ -1,0 +1,36 @@
+# RAG without its own LLM: inference comes from the containers of the local-ai project.
+# local-rag joins the Docker network of local-ai and calls its Ollama service (profile "ollama").
+#
+#   ./docker-up-without-llm.sh                       # or: deploy/docker/rag-local.sh up --local-ai
+#   docker compose -f compose.yaml -f deploy/docker/compose.local-ai.yaml up --build -d   # by hand
+#
+# local-ai must be running first, in its own directory, with both models in its Ollama:
+#   LOCAL_AI_DEV_UPSTREAM=http://ollama:11434 docker compose --profile ollama up --build -d
+#   docker compose exec ollama ollama pull qwen3:4b-instruct
+#   docker compose exec ollama ollama pull bge-m3
+#
+# Variables: LOCAL_AI_NETWORK (default local-ai-dev_default), LLM_MODEL, EMBED_MODEL, LLM_URL, EMBED_URL.
+# local-ai installed on the host (systemd) instead of in containers: compose.local-ai-host.yaml.
+services:
+  ollama:
+    profiles: [bundled-llm]           # not started
+  ollama-pull:
+    profiles: [bundled-llm]           # not started
+  local-rag:
+    depends_on: !reset {}
+    environment:
+      LOCAL_RAG_LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
+      LOCAL_RAG_EMBED_URL: ${EMBED_URL:-http://ollama:11434/v1}
+    volumes:
+      # Own index: vectors from another engine must not mix with those of the bundled LLM.
+      - rag-data-local-ai:/var/lib/local-rag
+
+networks:
+  # The only network of the stack, on purpose: with a second one, Docker 25 / Compose 2.24 sometimes
+  # recreated local-rag without it, and "ollama" no longer resolved. Not with compose.subnet.yaml.
+  default:
+    external: true                    # created by local-ai, never removed by this project
+    name: ${LOCAL_AI_NETWORK:-local-ai-dev_default}
+
+volumes:
+  rag-data-local-ai:

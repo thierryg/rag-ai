@@ -1,0 +1,126 @@
+# Local RAG Platform in containers: RAG (API, web chat, admin UI, inotify watcher, MCP) + Ollama.
+#
+#   deploy/docker/init-secrets.sh                 # once: generate the tokens (Docker secrets)
+#   docker compose up --build -d                  # build, pull the models, start
+#   open http://127.0.0.1:8780/   and   http://127.0.0.1:8780/admin  (token: deploy/docker/secrets/admin.token)
+#
+# Variants (combine with -f):
+#   -f compose.yaml -f deploy/docker/compose.gpu.yaml        Ollama on an NVIDIA GPU (nvidia-container-toolkit)
+#   -f compose.yaml -f deploy/docker/compose.host-llm.yaml   reuse the LLM server already running on the host
+#   --profile monitoring                                      add Prometheus (:9090) and Grafana (:3000)
+#   -f compose.yaml -f deploy/docker/compose.subnet.yaml      fixed subnet (daemon address pools exhausted)
+#
+# Every published port is bound to 127.0.0.1: nothing is reachable from the network.
+
+name: local-rag
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  ollama:
+    image: ollama/ollama:${OLLAMA_TAG:-latest}
+    volumes:
+      - ollama:/root/.ollama
+    environment:
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}   # avoid the silent 2048-token truncation
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # One-shot job: pull the chat and embedding models into the ollama volume (network access, once).
+  ollama-pull:
+    image: ollama/ollama:${OLLAMA_TAG:-latest}
+    depends_on:
+      ollama: {condition: service_healthy}
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+    entrypoint: ["/bin/sh", "-c", "ollama pull \"$$LLM_MODEL\" && ollama pull \"$$EMBED_MODEL\""]
+    restart: "no"
+
+  local-rag:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        EXTRAS: ${RAG_EXTRAS:-server,mcp,code}
+    image: local-rag:${RAG_TAG:-dev}
+    command: ["local-rag", "up", "--with-mcp"]
+    depends_on:
+      ollama-pull: {condition: service_completed_successfully}
+    environment:
+      LOCAL_RAG_LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
+      LOCAL_RAG_LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      LOCAL_RAG_EMBED_URL: ${EMBED_URL:-http://ollama:11434/v1}
+      LOCAL_RAG_EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      LOCAL_RAG_API_TOKEN_FILE: /run/secrets/api_token
+      LOCAL_RAG_ADMIN_TOKEN_FILE: /run/secrets/admin_token
+      LOCAL_RAG_MCP_TOKEN_FILE: /run/secrets/mcp_token
+    secrets: [api_token, admin_token, mcp_token]
+    volumes:
+      - rag-data:/var/lib/local-rag
+      - ./deploy/docker/config.toml:/etc/local-rag/config.toml:ro
+      # Directory to index and watch (read-only). Default: this repository's documentation.
+      - ${SOURCES_DIR:-./docs/chapters}:/sources:ro
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    ports:
+      - "127.0.0.1:${RAG_PORT:-8780}:8780"   # API, web chat, admin UI, /metrics (token required)
+      - "127.0.0.1:${MCP_PORT:-8765}:8765"   # MCP Streamable HTTP (Bearer: mcp token)
+    <<: *hardening
+    restart: unless-stopped
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:${PROMETHEUS_TAG:-latest}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./deploy/docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/rules:/etc/prometheus/rules:ro
+      - prometheus:/prometheus
+    secrets:
+      - source: api_token
+        target: /etc/prometheus/api.token
+    ports: ["127.0.0.1:9090:9090"]
+    depends_on: [local-rag]
+    <<: *hardening
+    restart: unless-stopped
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:${GRAFANA_TAG:-latest}
+    environment:
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/admin_token
+    secrets: [admin_token]
+    volumes:
+      - ./deploy/docker/grafana-datasource.yml:/etc/grafana/provisioning/datasources/local-rag.yml:ro
+      - ./deploy/monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards/local-rag:ro
+      - grafana:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+secrets:
+  api_token:   {file: ./deploy/docker/secrets/api.token}
+  admin_token: {file: ./deploy/docker/secrets/admin.token}
+  mcp_token:   {file: ./deploy/docker/secrets/mcp.token}
+
+volumes:
+  ollama:
+  rag-data:
+  prometheus:
+  grafana:

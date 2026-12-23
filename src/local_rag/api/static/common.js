@@ -169,5 +169,235 @@ const LR = (() => {
 
   function formatNumber(n) { return new Intl.NumberFormat("en-US").format(n || 0); }
 
-  return { getToken, setToken, adoptDemoToken, api, ApiError, el, renderMarkdown, formatNumber };
+  /* "12 s ago", "3 min ago"... from a Unix timestamp in seconds. */
+  function relTime(ts) {
+    if (!ts) return "never";
+    const d = Math.max(0, Date.now() / 1000 - ts);
+    if (d < 5) return "just now";
+    if (d < 60) return Math.round(d) + " s ago";
+    if (d < 3600) return Math.round(d / 60) + " min ago";
+    if (d < 86400) return Math.round(d / 3600) + " h ago";
+    return Math.round(d / 86400) + " d ago";
+  }
+
+  function isoTime(ts) { return ts ? new Date(ts * 1000).toISOString().replace(".000", "") : ""; }
+
+  function formatBytes(n) {
+    if (n === null || n === undefined) return "—";
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let i = 0, v = Number(n);
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return (i ? v.toFixed(1) : String(v)) + " " + units[i];
+  }
+
+  /* Server-Sent Events read from a fetch() response (EventSource cannot send a
+   * POST body or an Authorization header). Yields {event, data, id}. */
+  async function* sseEvents(resp, signal) {
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n?/g, "\n");
+        let idx;
+        while ((idx = buffer.indexOf("\n\n")) >= 0) {
+          const raw = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          let event = "message", data = "", id = null;
+          for (const line of raw.split("\n")) {
+            if (line.startsWith("event:")) event = line.slice(6).trim();
+            else if (line.startsWith("data:")) data += line.slice(5).trim();
+            else if (line.startsWith("id:")) id = line.slice(3).trim();
+          }
+          if (data) yield { event, data: JSON.parse(data), id };
+        }
+        if (signal && signal.aborted) break;
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  /* -- shared chat component (webchat page and admin "Search & Chat" app) ---- */
+
+  function sourceLabel(s) { return s.citation || (s.collection + ":" + s.path); }
+
+  /* Source viewer bound to a <dialog> with a title and a <pre> body. */
+  function createSourceViewer({ dialog, title, body, kind = "api" }) {
+    return {
+      async open(s, n) {
+        title.textContent = (n ? "[" + n + "] " : "") + sourceLabel(s);
+        body.textContent = "Loading…";
+        if (!dialog.open) dialog.showModal();
+        const q = new URLSearchParams({ collection: s.collection, path: s.path,
+                                        start: String(s.start_line), end: String(s.end_line) });
+        try {
+          const data = await api("/api/v1/source?" + q.toString(), { kind });
+          body.textContent = data.text || "(empty)";
+        } catch (err) {
+          body.textContent = "Read denied or failed: " + err.message;
+        }
+        body.focus();
+      },
+    };
+  }
+
+  function renderSources(container, sources, onOpen) {
+    container.replaceChildren();
+    if (!sources || !sources.length) return;
+    container.append(el("h3", { text: "Sources" }));
+    const list = el("ol", { class: "sources" });
+    sources.forEach((s, i) => {
+      list.append(el("li", {},
+        el("button", { type: "button", class: "source-link", onclick: () => onOpen(s, i + 1),
+                       "aria-label": "Open source " + (i + 1) + ": " + sourceLabel(s) },
+           el("span", { class: "num", text: "[" + (i + 1) + "]" }), " ",
+           el("span", { class: "path", text: sourceLabel(s) })),
+        s.heading ? el("span", { class: "muted heading", text: s.heading }) : null));
+    });
+    container.append(list);
+  }
+
+  /* Conversation bound to a log element. Options:
+   *   kind: token kind ("api" or "admin"); log, empty: elements;
+   *   viewer: createSourceViewer(...); announce(text); onAuthError(err);
+   *   onBusy(bool); onHistory(entries); historyKey: sessionStorage key or null. */
+  function createChat(opts) {
+    const { kind = "api", log, empty, viewer, historyKey = null } = opts;
+    const announce = opts.announce || (() => {});
+    const MAX_HISTORY = 50;
+    let history = [];
+    let controller = null;
+    if (historyKey) {
+      try { history = JSON.parse(sessionStorage.getItem(historyKey) || "[]"); } catch (_) { history = []; }
+    }
+    const save = () => {
+      if (!historyKey) return;
+      try { sessionStorage.setItem(historyKey, JSON.stringify(history.slice(-MAX_HISTORY))); } catch (_) { /* quota */ }
+    };
+    const notifyHistory = () => { if (opts.onHistory) opts.onHistory(history); };
+
+    function paint(view, entry) {
+      if (entry.error) {
+        view.body.replaceChildren(el("p", { class: "error-text", text: entry.error }));
+        if (entry.answer) view.body.prepend(renderMarkdown(entry.answer));
+        view.root.classList.add("error");
+      } else if (!entry.answer && entry.pending) {
+        view.body.replaceChildren(el("p", { class: "muted typing",
+          text: entry.sources && entry.sources.length ? "Generating the answer…" : "Retrieving passages…" }));
+      } else {
+        view.body.replaceChildren(renderMarkdown(entry.answer, {
+          hasSource: (n) => n >= 1 && n <= (entry.sources || []).length,
+          onCitation: (n) => viewer.open(entry.sources[n - 1], n),
+        }));
+      }
+      renderSources(view.sources, entry.sources, (s, n) => viewer.open(s, n));
+      const bits = [];
+      if (entry.model) bits.push(entry.model);
+      if (entry.latency_s !== undefined) bits.push(entry.latency_s + " s");
+      if (entry.stopped) bits.push("stopped");
+      view.meta.textContent = bits.join(" · ");
+      view.copy.hidden = !entry.answer;
+    }
+
+    async function copyAnswer(entry, button) {
+      const lines = [entry.answer || ""];
+      if (entry.sources && entry.sources.length) {
+        lines.push("", "Sources:");
+        entry.sources.forEach((s, i) => lines.push("[" + (i + 1) + "] " + sourceLabel(s)));
+      }
+      try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+        button.textContent = "Copied";
+        announce("Answer copied to the clipboard");
+      } catch (_) {
+        button.textContent = "Copy failed";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 1500);
+    }
+
+    function addExchange(entry) {
+      if (empty) empty.hidden = true;
+      const q = el("div", { class: "msg user" },
+        el("div", { class: "who", text: "You" }),
+        el("div", { class: "bubble" }, el("p", { class: "plain", text: entry.question })),
+        entry.collections && entry.collections.length
+          ? el("div", { class: "meta", text: "Collections: " + entry.collections.join(", ") }) : null);
+      const body = el("div", { class: "answer-body" });
+      const sources = el("div", { class: "answer-sources" });
+      const meta = el("div", { class: "meta" });
+      const copy = el("button", { type: "button", class: "ghost small", text: "Copy",
+                                  onclick: () => copyAnswer(entry, copy) });
+      const a = el("div", { class: "msg assistant" + (entry.error ? " error" : "") },
+        el("div", { class: "who", text: "local-rag" }),
+        el("div", { class: "bubble" }, body, sources),
+        el("div", { class: "msg-actions" }, meta, copy));
+      log.append(q, a);
+      const view = { body, sources, meta, root: a, copy, question: q };
+      paint(view, entry);
+      return view;
+    }
+
+    async function ask(question, collections) {
+      const entry = { question, collections: collections || [], answer: "", sources: [], pending: true,
+                      ts: Date.now() };
+      history.push(entry);
+      notifyHistory();
+      const view = addExchange(entry);
+      view.root.scrollIntoView({ behavior: "smooth", block: "end" });
+      controller = new AbortController();
+      if (opts.onBusy) opts.onBusy(true);
+      announce("Question sent, answer in progress");
+      let frame = 0;
+      const repaint = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; paint(view, entry); }); };
+      try {
+        const resp = await api("/api/v1/ask", {
+          kind, method: "POST", raw: true, signal: controller.signal,
+          headers: { Accept: "text/event-stream" },
+          body: { question, collections: entry.collections.length ? entry.collections : undefined, stream: true },
+        });
+        for await (const { event, data } of sseEvents(resp, controller.signal)) {
+          if (event === "sources") entry.sources = data.sources || [];
+          else if (event === "delta") entry.answer += data.text || "";
+          else if (event === "done") { entry.model = data.model; entry.latency_s = data.latency_s; }
+          else if (event === "error") entry.error = "Error: " + (data.message || data.code);
+          repaint();
+        }
+      } catch (err) {
+        if (err.name === "AbortError") entry.stopped = true;
+        else {
+          entry.error = "Error " + (err.status || "") + ": " + err.message;
+          if (err.status === 401 && opts.onAuthError) opts.onAuthError(err);
+        }
+      } finally {
+        entry.pending = false;
+        if (frame) { cancelAnimationFrame(frame); frame = 0; }
+        if (!entry.answer && !entry.error && entry.stopped) entry.answer = "_(stopped)_";
+        paint(view, entry);
+        save();
+        controller = null;
+        if (opts.onBusy) opts.onBusy(false);
+        announce(entry.error ? "Error while answering" : entry.stopped ? "Answer stopped" : "Answer complete");
+      }
+    }
+
+    function restore() { for (const h of history) addExchange(h); notifyHistory(); }
+    function clear() {
+      history = []; save(); notifyHistory();
+      log.querySelectorAll(".msg").forEach((n) => n.remove());
+      if (empty) empty.hidden = false;
+    }
+    function scrollTo(i) {
+      const nodes = log.querySelectorAll(".msg.user");
+      if (nodes[i]) nodes[i].scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    return { ask, restore, clear, scrollTo, stop: () => { if (controller) controller.abort(); },
+             busy: () => controller !== null, history: () => history };
+  }
+
+  return { getToken, setToken, adoptDemoToken, api, ApiError, el, renderMarkdown, formatNumber,
+           relTime, isoTime, formatBytes, sseEvents, sourceLabel, renderSources, createSourceViewer,
+           createChat };
 })();

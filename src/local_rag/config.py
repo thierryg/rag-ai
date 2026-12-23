@@ -30,7 +30,7 @@ def config_home() -> Path:
 
 
 DEFAULTS: dict[str, Any] = {
-    "paths": {"db": "", "data_dir": ""},               # empty = XDG locations
+    "paths": {"db": "", "data_dir": "", "sources_file": ""},   # empty = XDG / next to the index
     "llm": {"base_url": "http://127.0.0.1:11434/v1", "model": "qwen2.5:0.5b",
             "api_key_env": "LOCAL_RAG_LLM_KEY", "context_window": 8192,
             "max_tokens": 1024, "temperature": 0.1, "timeout_s": 300},
@@ -49,7 +49,17 @@ DEFAULTS: dict[str, Any] = {
             "webchat": True, "admin_ui": True, "max_body_bytes": 1048576,
             "rate_limit_per_minute": 120, "log_questions": False},
     "mcp": {"host": "127.0.0.1", "port": 8765, "token_env": "LOCAL_RAG_MCP_TOKEN"},
-    "security": {"default_groups": ["public"], "users": {}},
+    "security": {"default_groups": ["public"], "users": {},
+                 # Sources added from the admin UI must live under one of these roots
+                 # (empty list = anywhere the service can read, minus denied_source_paths).
+                 "source_roots": [],
+                 "denied_source_paths": ["/etc", "/proc", "/sys", "/dev", "/boot", "/root", "/run",
+                                         "/var/lib/local-rag", "~/.ssh", "~/.gnupg", "~/.config",
+                                         "~/.local/share/local-rag"]},
+    # Dynamic reindexing: inotify watcher (local-rag watch / local-rag-watch.service).
+    "watch": {"enabled": True, "debounce_s": 2.0, "max_batch": 1000, "rescan_on_start": True,
+              "poll_fallback_s": 300,
+              "heartbeat_s": 15, "status_file": ""},
     "collections": {},
 }
 
@@ -59,6 +69,9 @@ ENV_OVERRIDES: dict[str, tuple[str, str]] = {
     "LOCAL_RAG_LLM_MODEL": ("llm", "model"),
     "LOCAL_RAG_EMBED_URL": ("embeddings", "base_url"),
     "LOCAL_RAG_EMBED_MODEL": ("embeddings", "model"),
+    "LOCAL_RAG_RERANK": ("rerank", "enabled"),
+    "LOCAL_RAG_RERANK_URL": ("rerank", "base_url"),
+    "LOCAL_RAG_RERANK_MODEL": ("rerank", "model"),
     "LOCAL_RAG_API_HOST": ("api", "host"),
     "LOCAL_RAG_API_PORT": ("api", "port"),
 }
@@ -66,6 +79,23 @@ ENV_OVERRIDES: dict[str, tuple[str, str]] = {
 
 class ConfigError(ValueError):
     pass
+
+
+def _env_value(name: str, raw: str, default: Any) -> Any:
+    """Convert an environment override to the type of its default (bool is checked before int)."""
+    if isinstance(default, bool):
+        low = raw.strip().lower()
+        if low in ("1", "true", "yes", "on"):
+            return True
+        if low in ("0", "false", "no", "off"):
+            return False
+        raise ConfigError(f"{name}={raw!r}: expected 1/0, true/false, yes/no or on/off")
+    if isinstance(default, int):
+        try:
+            return int(raw)
+        except ValueError as exc:
+            raise ConfigError(f"{name}={raw!r}: expected an integer") from exc
+    return raw
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -96,10 +126,18 @@ def load_config(paths: list[Path] | None = None) -> dict[str, Any]:
             raise ConfigError(f"{p}: {exc}") from exc
     for env, (section, key) in ENV_OVERRIDES.items():
         if os.environ.get(env):
-            val: Any = os.environ[env]
-            cfg[section][key] = int(val) if isinstance(DEFAULTS[section][key], int) else val
+            cfg[section][key] = _env_value(env, os.environ[env], DEFAULTS[section][key])
     if not cfg["paths"]["db"]:
         cfg["paths"]["db"] = str(data_home() / "local-rag" / "index.db")
+    db_dir = Path(cfg["paths"]["db"]).expanduser().parent
+    if not cfg["paths"]["sources_file"]:
+        cfg["paths"]["sources_file"] = str(db_dir / "sources.toml")
+    if not cfg["watch"]["status_file"]:
+        cfg["watch"]["status_file"] = str(db_dir / "watch-status.json")
+    # Collections managed from the admin UI (writable state file, see local_rag.sources).
+    # A name defined in a configuration file wins: such collections are read-only in the UI.
+    from .sources import merge_managed
+    merge_managed(cfg)
     return cfg
 
 

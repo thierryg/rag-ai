@@ -9,7 +9,7 @@
 #   1  runtime error (a command failed)
 #   2  usage error (unknown or conflicting option)
 #   3  unsupported distribution, or no Python >= 3.11 (the package to install is printed)
-#   4  root privileges required (--system --yes) or forbidden (--user as root)
+#   4  root privileges required (--system --yes) or forbidden (--user or --portable as root)
 #   5  purge not confirmed
 #   6  Python package installation failed (pip)
 #   7  systemd step failed (daemon-reload, enable, start)
@@ -28,7 +28,9 @@ readonly SERVICE_USER="local-rag"
 readonly SECRET_VARS=(LOCAL_RAG_API_TOKEN LOCAL_RAG_ADMIN_TOKEN LOCAL_RAG_MCP_TOKEN)
 
 # ---------------------------------------------------------------------------- options
-MODE=""                 # system | user
+MODE=""                 # system | user | portable
+PORTABLE_DIR=""         # --portable DIR: self-contained install, nothing written outside DIR
+SOURCES_LIST=""         # --sources PATH[,PATH]: initial runtime-managed sources (portable mode)
 APPLY=0
 EXTRAS="server,mcp"
 WHEELHOUSE=""
@@ -41,13 +43,16 @@ GRAMMARS=""             # opt-in: tree-sitter grammars to download (network, Git
 
 usage() {
     cat <<'EOF'
-Usage: install.sh [--system | --user] [options]
+Usage: install.sh [--system | --user | --portable DIR] [options]
 
 Modes (one is required, except for --llm-help):
   --system               system-wide install (root): /opt/local-rag, /etc/local-rag,
                          /var/lib/local-rag, "local-rag" service account, systemd units
   --user                 per-user install: ~/.local/share/local-rag, ~/.config/local-rag,
                          systemctl --user units
+  --portable DIR         self-contained install in DIR (no root, no systemd, nothing
+                         written outside DIR): DIR/.venv, DIR/config.toml, DIR/secrets.env,
+                         DIR/data, DIR/bin/local-rag wrapper. Start with: DIR/bin/local-rag up
 
 Options:
   --yes                  apply the plan (default: dry run, nothing is changed)
@@ -61,7 +66,10 @@ Options:
                          (comma-separated, e.g. python,c,rust; needs the "code" extra and
                          network access to GitHub). Never done by default or at run time.
   --no-services          do not install or enable systemd units
+  --sources LIST         portable mode: initial sources, comma-separated absolute directories
+                         (collection name derived from each directory name)
   --uninstall            remove code, venv and units; keep configuration, secrets and data
+                         (--portable: delete DIR entirely, index and secrets included)
   --purge                --uninstall, then delete configuration, secrets, data and the
                          service account; asks for a typed confirmation
   --yes-really-purge     confirm --purge without a terminal (automation)
@@ -109,6 +117,13 @@ parse_args() {
         case "$1" in
             --system) [[ -z "$MODE" || "$MODE" == system ]] || die 2 "--system and --user are exclusive"; MODE=system ;;
             --user)   [[ -z "$MODE" || "$MODE" == user ]]   || die 2 "--system and --user are exclusive"; MODE=user ;;
+            --portable|--portable=*)
+                [[ -z "$MODE" || "$MODE" == portable ]] || die 2 "--portable, --system and --user are exclusive"
+                MODE=portable
+                if [[ "$1" == --portable=* ]]; then PORTABLE_DIR="${1#*=}"
+                else (( $# >= 2 )) || die 2 "--portable needs a directory"; PORTABLE_DIR="$2"; shift; fi ;;
+            --sources) (( $# >= 2 )) || die 2 "--sources needs a list"; SOURCES_LIST="$2"; shift ;;
+            --sources=*) SOURCES_LIST="${1#*=}" ;;
             --yes) APPLY=1 ;;
             --extras) (( $# >= 2 )) || die 2 "--extras needs a value"; EXTRAS="$2"; shift ;;
             --extras=*) EXTRAS="${1#*=}" ;;
@@ -130,7 +145,24 @@ parse_args() {
         esac
         shift
     done
-    [[ "$ACTION" == llm-help || -n "$MODE" ]] || { usage >&2; die 2 "choose --system or --user"; }
+    [[ "$ACTION" == llm-help || -n "$MODE" ]] || { usage >&2; die 2 "choose --system, --user or --portable DIR"; }
+    if [[ "$MODE" == portable ]]; then
+        [[ -n "$PORTABLE_DIR" ]] || die 2 "--portable needs a directory"
+        # Absolute, normalized path; restricted characters so that it can be embedded
+        # verbatim in TOML and in the POSIX shell wrapper without quoting issues.
+        [[ "$PORTABLE_DIR" == /* ]] || PORTABLE_DIR="$PWD/$PORTABLE_DIR"
+        PORTABLE_DIR="$(realpath -m -- "$PORTABLE_DIR")"
+        [[ "$PORTABLE_DIR" =~ ^[A-Za-z0-9._/+@,=-]+$ ]] \
+            || die 2 "--portable: unsupported characters in $PORTABLE_DIR (allowed: letters, digits, . _ / + @ , = -)"
+        case "$PORTABLE_DIR" in
+            /|/bin|/boot|/dev|/etc|/home|/lib|/lib64|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var|"$HOME")
+                die 2 "--portable: refusing $PORTABLE_DIR, use a dedicated directory" ;;
+        esac
+        (( SERVICES )) || log_warn "--no-services is implied by --portable"
+        [[ "$ACTION" != purge ]] || die 2 "--portable: use --uninstall (it deletes the whole directory)"
+    elif [[ -n "$SOURCES_LIST" ]]; then
+        die 2 "--sources is only supported with --portable (use the admin UI otherwise)"
+    fi
     if [[ -n "$EXTRAS" ]]; then
         local e
         IFS=',' read -r -a _extras <<<"$EXTRAS"
@@ -153,7 +185,16 @@ has_extra() { [[ ",$EXTRAS," == *",$1,"* || ",$EXTRAS," == *",all,"* ]]; }
 
 # ---------------------------------------------------------------------------- layout
 set_layout() {
-    if [[ "$MODE" == system ]]; then
+    if [[ "$MODE" == portable ]]; then
+        PREFIX="$PORTABLE_DIR"
+        CONF_DIR="$PORTABLE_DIR"
+        DATA_DIR="$PORTABLE_DIR/data"
+        UNIT_DIR="" UNIT_SRC=""
+        SYSTEMCTL=(false)
+        SERVICES=0
+        # Nothing may land outside DIR: no pip cache in ~/.cache, no pip temp files in /tmp.
+        export PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+    elif [[ "$MODE" == system ]]; then
         PREFIX=/opt/local-rag
         CONF_DIR=/etc/local-rag
         DATA_DIR=/var/lib/local-rag
@@ -318,6 +359,12 @@ step_dirs() {
         ensure_dir "$DATA_DIR" 0750 "$SERVICE_USER:$SERVICE_USER"
         ensure_dir "$DATA_DIR/backups" 0750 "$SERVICE_USER:$SERVICE_USER"
         ensure_dir "$DATA_DIR/grammars" 0750 "$SERVICE_USER:$SERVICE_USER"
+    elif [[ "$MODE" == portable ]]; then
+        ensure_dir "$PREFIX" 0700
+        ensure_dir "$PREFIX/bin" 0700
+        ensure_dir "$DATA_DIR" 0700
+        ensure_dir "$DATA_DIR/backups" 0700
+        ensure_dir "$DATA_DIR/grammars" 0700
     else
         ensure_dir "$PREFIX" 0700
         ensure_dir "$PREFIX/bin" 0700
@@ -348,11 +395,26 @@ step_package() {
         log_info "Package $PKG_NAME$extras_suffix from $SOURCE_DIR"
         [[ -f "$SOURCE_DIR/pyproject.toml" ]] || die 2 "no pyproject.toml in $SOURCE_DIR (use --source or --wheelhouse)"
         spec="$SOURCE_DIR$extras_suffix"
+        if [[ "$MODE" == portable ]]; then
+            # Building in place writes *.egg-info and build/ into the source tree, and pip
+            # uses $TMPDIR: build from a copy under DIR/.build instead, removed afterwards.
+            local build="$PREFIX/.build"
+            note "copy pyproject.toml, README.md and src/ to $build/source; TMPDIR=$build/tmp"
+            if (( APPLY )); then
+                rm -rf "$build"
+                mkdir -p "$build/source" "$build/tmp"
+                tar -C "$SOURCE_DIR" --exclude='*.egg-info' --exclude='__pycache__' --exclude='*.pyc' \
+                    -cf - pyproject.toml README.md src | tar -C "$build/source" -xf -
+            fi
+            spec="$build/source$extras_suffix"
+            pip=(env "TMPDIR=$build/tmp" "${pip[@]}")
+        fi
     fi
     # --upgrade reinstalls only when the version changes: rerunning is idempotent.
     if (( APPLY )); then
         printf '%s  + %s%s\n' "$C_DIM" "${pip[*]} --upgrade $spec" "$C_OFF"
         "${pip[@]}" --upgrade "$spec" || die 6 "pip install failed"
+        if [[ "$MODE" == portable ]]; then rm -rf "$PREFIX/.build"; fi
     else
         printf '  [plan] %s\n' "${pip[*]} --upgrade $spec"
     fi
@@ -371,7 +433,9 @@ step_config() {
     fi
     local example="$SOURCE_DIR/deploy/config/config.example.toml"
     [[ -f "$example" ]] || die 1 "missing $example"
-    if [[ "$MODE" == system ]]; then
+    if [[ "$MODE" == portable ]]; then
+        portable_config "$example"
+    elif [[ "$MODE" == system ]]; then
         run install -m 0640 -o root -g "$SERVICE_USER" "$example" "$CONFIG_FILE"
     else
         note "copy $example -> $CONFIG_FILE (0600), data paths rewritten to $DATA_DIR"
@@ -383,6 +447,177 @@ step_config() {
             mv -f "$CONFIG_FILE.tmp" "$CONFIG_FILE"
         fi
     fi
+}
+
+# ---------------------------------------------------------------------------- portable mode
+# Embeddings are enabled only when a local Ollama already serves bge-m3 (GET /api/tags);
+# nothing is pulled or installed.
+ollama_has_bge_m3() {
+    "${PYTHON_BIN:-python3}" - <<'EOF' >/dev/null 2>&1
+import json, sys, urllib.request
+try:
+    with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=2) as r:
+        names = [m.get("name", "") for m in json.load(r).get("models", [])]
+except Exception:
+    sys.exit(1)
+sys.exit(0 if any(n == "bge-m3" or n.startswith("bge-m3:") for n in names) else 1)
+EOF
+}
+
+# portable_config EXAMPLE: DIR/config.toml from config.example.toml, with every path
+# under DIR, no example collection (sources are added with --sources or the admin UI),
+# and DIR itself (secrets.env, venv, index) denied as a source.
+portable_config() {
+    local example=$1 embed=false
+    if ollama_has_bge_m3; then embed=true; log_ok "Ollama serves bge-m3: vector search enabled"
+    else log_info "bge-m3 not served by a local Ollama: vector search disabled (BM25 only, see config.toml)"; fi
+    note "write $CONFIG_FILE (0600) from $example: paths under $PORTABLE_DIR, embeddings.enabled = $embed"
+    (( APPLY )) || return 0
+    "${PYTHON_BIN:-python3}" - "$example" "$CONFIG_FILE.tmp" "$PORTABLE_DIR" "$embed" <<'EOF'
+import re, sys
+src, dst, root, embed = sys.argv[1:5]
+data = f"{root}/data"
+text = open(src, encoding="utf-8").read()
+# Drop the example collections: they point to /srv paths that do not exist here.
+text = text[: text.index("# Collections indexed by")].rstrip() + "\n"
+section = ""
+out = ["# Portable install generated by install.sh --portable " + root,
+       "# Every path is absolute and lives under this directory. Run the platform with:",
+       f"#   {root}/bin/local-rag up",
+       ""]
+skip_denied = False
+for line in text.splitlines():
+    m = re.match(r"^\[([a-z_.]+)\]", line)
+    if m:
+        section = m.group(1)
+    if skip_denied:
+        skip_denied = not line.rstrip().endswith("]")
+        continue
+    key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else ""
+    if section == "paths" and key == "db":
+        line = f'db = "{data}/index.db"'
+    elif section == "paths" and key == "data_dir":
+        line = f'data_dir = "{data}"'
+    elif section == "paths" and key == "sources_file":
+        line = f'sources_file = "{data}/sources.toml"'
+    elif section == "retrieval" and key == "code_grammar_dir":
+        line = f'code_grammar_dir = "{data}/grammars"'
+    elif section == "watch" and key == "status_file":
+        line = f'status_file = "{data}/watch-status.json"'
+    elif section == "security" and key == "denied_source_paths":
+        out.append("# The portable directory itself (secrets.env, venv, index) is never a valid source.")
+        skip_denied = not line.rstrip().endswith("]")   # the list spans several lines
+        line = ('denied_source_paths = ["/etc", "/proc", "/sys", "/dev", "/boot", "/root", "/run",\n'
+                f'                       "{root}", "~/.ssh", "~/.gnupg", "~/.config",\n'
+                '                       "~/.local/share/local-rag"]')
+    elif section == "embeddings" and key == "enabled":
+        if embed == "true":
+            line = "enabled = true            # bge-m3 found on the local Ollama at install time"
+        else:
+            out.append("# Disabled: no local Ollama serving bge-m3 was found at install time. To enable")
+            out.append("# vector search: ollama pull bge-m3, set enabled = true, then reindex")
+            out.append("# with --reembed (admin UI or: bin/local-rag index --all --reembed).")
+            line = "enabled = false"
+    out.append(line)
+out += ["", "# Collections: add them from the admin UI (/admin), or rerun install.sh with --sources.", ""]
+with open(dst, "w", encoding="utf-8") as f:
+    f.write("\n".join(out))
+EOF
+    chmod 0600 "$CONFIG_FILE.tmp"
+    if [[ -x "$VENV/bin/python" ]]; then
+        "$VENV/bin/python" -c 'import sys, pathlib; from local_rag.config import load_config; load_config([pathlib.Path(sys.argv[1])])' \
+            "$CONFIG_FILE.tmp" || { rm -f "$CONFIG_FILE.tmp"; die 1 "generated configuration does not load"; }
+    fi
+    mv -f "$CONFIG_FILE.tmp" "$CONFIG_FILE"
+}
+
+# Marker, wrapper and README of a portable install.
+step_portable_files() {
+    [[ "$MODE" == portable ]] || return 0
+    log_info "Portable launcher $PREFIX/bin/local-rag"
+    local marker="$PREFIX/.local-rag-portable" wrapper readme
+    if [[ -f "$marker" ]]; then log_skip "$marker"; else run touch "$marker"; fi
+    wrapper="#!/bin/sh
+# Generated by install.sh --portable: runs local-rag with this directory's configuration
+# and secrets. Usage: $PREFIX/bin/local-rag up | down | ps | token admin | search ... | --help
+set -a
+. '$SECRETS_FILE'
+set +a
+LOCAL_RAG_CONFIG='$CONFIG_FILE'
+export LOCAL_RAG_CONFIG
+exec '$VENV/bin/local-rag' \"\$@\"
+"
+    readme="local-rag portable install in $PREFIX
+Start:     $PREFIX/bin/local-rag up        (Ctrl+C stops; --background, then $PREFIX/bin/local-rag down)
+Admin UI:  http://127.0.0.1:8780/admin     (token: $PREFIX/bin/local-rag token admin)
+Remove:    install.sh --portable $PREFIX --uninstall --yes   (deletes this directory)
+"
+    write_if_changed "$PREFIX/bin/local-rag" 0700 "$wrapper"
+    write_if_changed "$PREFIX/README.txt" 0600 "$readme"
+}
+
+# write_if_changed PATH MODE CONTENT: idempotent file write.
+write_if_changed() {
+    local path=$1 mode=$2 content=$3
+    if [[ -f "$path" && "$(cat -- "$path"; printf x)" == "${content}x" ]]; then
+        log_skip "$path"
+        return 0
+    fi
+    note "write $path ($mode)"
+    (( APPLY )) || return 0
+    printf '%s' "$content" >"$path.tmp"
+    chmod "$mode" "$path.tmp"
+    mv -f "$path.tmp" "$path"
+}
+
+# --sources: register each directory in the managed sources file through the same
+# validation as the admin UI (local_rag.sources.upsert). Existing identical entries are kept.
+step_portable_sources() {
+    [[ "$MODE" == portable && -n "$SOURCES_LIST" ]] || return 0
+    log_info "Initial sources: $SOURCES_LIST"
+    note "register with local_rag.sources.upsert into $DATA_DIR/sources.toml"
+    (( APPLY )) || return 0
+    env "LOCAL_RAG_CONFIG=$CONFIG_FILE" "$VENV/bin/python" - "$SOURCES_LIST" <<'EOF' || die 1 "--sources: invalid source"
+import os, re, sys
+from local_rag import sources
+from local_rag.config import load_config
+
+cfg = load_config()
+managed = sources.load_managed(sources.sources_file(cfg))
+used = set(cfg["collections"])
+status = 0
+for raw in [p for p in sys.argv[1].split(",") if p]:
+    path = os.path.realpath(os.path.expanduser(raw))
+    same = [n for n, s in managed.items() if os.path.realpath(s["path"]) == path]
+    if same:
+        print(f" -- (already done) source {same[0]} -> {path}")
+        continue
+    base = re.sub(r"[^a-z0-9_-]+", "-", os.path.basename(path).lower()).strip("-_") or "source"
+    base = re.sub(r"^[^a-z0-9]+", "", base)[:60] or "source"
+    name, i = base, 2
+    while name in used:
+        name, i = f"{base}-{i}", i + 1
+    try:
+        sources.upsert(cfg, name, {"path": path})
+    except sources.SourceError as exc:
+        print(f"ERROR: source {path}: {exc}", file=sys.stderr)
+        status = 1
+        continue
+    used.add(name)
+    print(f"  + source {name} -> {path}")
+sys.exit(status)
+EOF
+}
+
+portable_uninstall() {
+    log_info "Uninstall portable install $PORTABLE_DIR (index, configuration and secrets included)"
+    if [[ ! -e "$PORTABLE_DIR" ]]; then log_skip "$PORTABLE_DIR absent"; return 0; fi
+    [[ -f "$PORTABLE_DIR/.local-rag-portable" ]] \
+        || die 2 "$PORTABLE_DIR has no .local-rag-portable marker: not a portable install, nothing deleted"
+    if [[ -f "$DATA_DIR/run/local-rag-up.pid" ]] && kill -0 "$(cat "$DATA_DIR/run/local-rag-up.pid" 2>/dev/null)" 2>/dev/null; then
+        log_warn "a background supervisor seems to run: stop it first with $PORTABLE_DIR/bin/local-rag down"
+    fi
+    run rm -rf -- "$PORTABLE_DIR"
 }
 
 # Secrets: generated with Python's secrets module, written 0600, never printed,
@@ -430,8 +665,10 @@ step_grammars() {
 }
 
 unit_list() {
-    UNITS=(local-rag-index.service local-rag-index.timer local-rag-backup.service local-rag-backup.timer)
-    ENABLE=(local-rag-index.timer local-rag-backup.timer)
+    UNITS=(local-rag-index.service local-rag-index.timer local-rag-backup.service local-rag-backup.timer
+           local-rag-watch.service)
+    # local-rag-watch.service: inotify watcher, reindexes changed files in near real time.
+    ENABLE=(local-rag-index.timer local-rag-backup.timer local-rag-watch.service)
     if has_extra server; then UNITS+=(local-rag-api.service); ENABLE+=(local-rag-api.service); fi
     if has_extra mcp; then UNITS+=(local-rag-mcp.service); ENABLE+=(local-rag-mcp.service); fi
 }
@@ -473,7 +710,7 @@ step_units() {
         fi
     done
     if (( changed && APPLY )); then
-        for u in local-rag-api.service local-rag-mcp.service; do
+        for u in local-rag-api.service local-rag-mcp.service local-rag-watch.service; do
             if "${SYSTEMCTL[@]}" is-active --quiet "$u" 2>/dev/null; then
                 run "${SYSTEMCTL[@]}" try-restart "$u" || die 7 "restarting $u failed"
             fi
@@ -488,8 +725,8 @@ step_units() {
 
 step_uninstall() {
     log_info "Uninstall (configuration, secrets and data are kept)"
-    local u all=(local-rag-api.service local-rag-mcp.service local-rag-index.timer local-rag-index.service
-                 local-rag-backup.timer local-rag-backup.service)
+    local u all=(local-rag-api.service local-rag-mcp.service local-rag-watch.service local-rag-index.timer
+                 local-rag-index.service local-rag-backup.timer local-rag-backup.service)
     if systemd_usable; then
         for u in "${all[@]}"; do
             if [[ -f "$UNIT_DIR/$u" ]]; then run "${SYSTEMCTL[@]}" disable --now "$u" || true; fi
@@ -573,7 +810,17 @@ summary() {
     else
         log_info "Dry run: nothing was changed. Run again with --yes to apply this plan."
     fi
-    if [[ "$ACTION" == install ]]; then
+    if [[ "$ACTION" == install && "$MODE" == portable ]]; then
+        cat <<EOF
+
+Next steps (portable install in $PORTABLE_DIR, see README.txt there):
+  - start the platform (API, webchat, admin, watcher):  $PORTABLE_DIR/bin/local-rag up
+  - admin UI: http://127.0.0.1:8780/admin
+  - admin token (printed on demand, never by this installer):  $PORTABLE_DIR/bin/local-rag token admin
+  - LLM server instructions: $SCRIPT_NAME --llm-help
+  - remove everything: $SCRIPT_NAME --portable $PORTABLE_DIR --uninstall --yes
+EOF
+    elif [[ "$ACTION" == install ]]; then
         cat <<EOF
 
 Next steps:
@@ -582,7 +829,8 @@ Next steps:
   - secrets are in $SECRETS_FILE (0600); read a token with:
       $([[ "$MODE" == system ]] && printf 'sudo ')grep LOCAL_RAG_API_TOKEN $SECRETS_FILE
   - first indexing: ${SYSTEMCTL[*]} start local-rag-index.service
-  - logs: journalctl $([[ "$MODE" == user ]] && printf -- '--user ')-t local-rag-api -t local-rag-mcp -t local-rag-index
+  - file watcher (reindexes new and changed files): ${SYSTEMCTL[*]} status local-rag-watch.service
+  - logs: journalctl $([[ "$MODE" == user ]] && printf -- '--user ')-t local-rag-api -t local-rag-mcp -t local-rag-index -t local-rag-watch
   - LLM server instructions: $SCRIPT_NAME --llm-help
 EOF
     fi
@@ -600,11 +848,27 @@ main() {
         log_warn "not root: applying this plan will require root"
     fi
     if [[ "$MODE" == user && $EUID -eq 0 ]]; then die 4 "--user must not run as root; use --system"; fi
+    if [[ "$MODE" == portable && $EUID -eq 0 ]]; then die 4 "--portable must not run as root"; fi
+    if [[ "$MODE" == portable && "$ACTION" == install && -d "$PORTABLE_DIR" && ! -f "$PORTABLE_DIR/.local-rag-portable" ]] \
+        && [[ -n "$(ls -A -- "$PORTABLE_DIR")" ]]; then
+        die 2 "$PORTABLE_DIR is not empty and is not a portable install (no .local-rag-portable marker)"
+    fi
     if [[ "$FAMILY" == unknown ]]; then
         log_warn "unrecognized distribution ($DISTRO_ID): supported families are Debian/Ubuntu, Fedora/RHEL/Rocky/Alma, openSUSE, Arch"
     fi
-    case "$ACTION" in
-        install)
+    case "$MODE:$ACTION" in
+        portable:install)
+            step_python
+            step_dirs
+            step_portable_files
+            step_venv
+            step_package
+            step_config
+            step_secrets
+            step_grammars
+            step_portable_sources ;;
+        portable:uninstall) portable_uninstall ;;
+        *:install)
             step_python
             step_account
             step_dirs
@@ -614,8 +878,8 @@ main() {
             step_secrets
             step_grammars
             step_units ;;
-        uninstall) step_uninstall ;;
-        purge) step_purge ;;
+        *:uninstall) step_uninstall ;;
+        *:purge) step_purge ;;
     esac
     summary
 }

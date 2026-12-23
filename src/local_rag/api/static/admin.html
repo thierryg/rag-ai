@@ -2,84 +2,237 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>local-rag — admin</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/static/brand/icon-180.png">
+  <link rel="manifest" href="/static/site.webmanifest">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1216" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/common.js" defer></script>
+  <script src="/static/shell.js" defer></script>
   <script src="/static/admin.js" defer></script>
 </head>
-<body class="admin">
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="topbar">
-    <div class="brand"><span class="logo" aria-hidden="true">◆</span> local-rag <span class="muted">admin</span></div>
-    <div class="topbar-actions">
-      <span id="conn" class="pill" role="status">—</span>
-      <button type="button" id="refresh" class="ghost">Refresh</button>
-      <button type="button" id="logout" class="ghost">Forget token</button>
-      <a class="ghost button" href="/">Webchat</a>
+<body class="shell">
+  <a class="skip" href="#workspace">Skip to the workspace</a>
+
+  <!-- Top notification bar -->
+  <header class="notifbar">
+    <div class="nb-brand">
+      <button type="button" id="brand-btn" class="brand-btn" aria-label="About local-rag" title="About local-rag">
+        <img class="brand-mark" src="/static/brand/mark.svg" alt="" width="24" height="24">
+        <span class="nb-product wordmark">local-rag</span>
+      </button>
+      <span class="nb-sep" aria-hidden="true">/</span>
+      <span id="app-title" class="nb-app">Dashboard</span>
+    </div>
+    <form id="global-search" class="nb-search" role="search">
+      <label for="global-q" class="sr-only">Search the index</label>
+      <span class="nb-search-icon" aria-hidden="true" data-icon="search"></span>
+      <input id="global-q" type="search" autocomplete="off" spellcheck="false" placeholder="Search the index">
+      <kbd class="nb-kbd" aria-hidden="true">Ctrl K</kbd>
+    </form>
+    <div class="nb-actions">
+      <button type="button" id="bell" class="icon-btn" aria-controls="notif-center" aria-expanded="false"
+              aria-label="Notifications">
+        <span data-icon="bell" aria-hidden="true"></span>
+        <span id="bell-count" class="count" hidden>0</span>
+      </button>
+      <time id="clock" class="nb-clock"></time>
+      <button type="button" id="theme" class="icon-btn" aria-label="Switch theme">
+        <span data-icon="theme" aria-hidden="true"></span>
+      </button>
+      <button type="button" id="logout" class="icon-btn" aria-label="Sign out">
+        <span data-icon="logout" aria-hidden="true"></span>
+      </button>
     </div>
   </header>
 
-  <main id="main" class="admin-main">
-    <section id="login" class="card login" hidden aria-labelledby="login-title">
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+  <div class="shell-body">
+    <nav id="dock" class="dock" aria-label="Applications"></nav>
+    <main id="workspace" class="workspace" tabindex="-1" aria-label="Workspace"></main>
+  </div>
+
+  <!-- Bottom status bar -->
+  <footer class="statusbar" aria-label="System status">
+    <div id="sb-items" class="sb-items"></div>
+    <div class="sb-right">
+      <span id="sb-version" class="sb-item static"></span>
+      <span id="sb-conn" class="sb-item static" role="status"><span class="dot"></span><span class="sb-text">offline</span></span>
+    </div>
+  </footer>
+
+  <!-- Notification center (slide-in) -->
+  <aside id="notif-center" class="notif-center" aria-labelledby="nc-title" hidden>
+    <div class="nc-head">
+      <h2 id="nc-title">Notifications</h2>
+      <button type="button" id="nc-close" class="icon-btn" aria-label="Close notifications">
+        <span data-icon="close" aria-hidden="true"></span>
+      </button>
+    </div>
+    <div class="nc-actions">
+      <button type="button" id="nc-read" class="ghost small">Mark all read</button>
+      <button type="button" id="nc-clear" class="ghost small">Clear</button>
+    </div>
+    <ol id="nc-list" class="nc-list"></ol>
+  </aside>
+
+  <!-- Sign-in -->
+  <div id="login" class="login-overlay" hidden>
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="login-brand">
+        <img class="brand-mark big" src="/static/brand/mark.svg" alt="" width="56" height="56">
+        <span class="wordmark">local-rag</span>
+      </div>
       <h1 id="login-title">Administrator sign-in</h1>
       <p class="muted">Enter the value of <code>LOCAL_RAG_ADMIN_TOKEN</code>. It stays in this tab (sessionStorage).</p>
-      <form id="login-form" class="row">
-        <label for="admin-token" class="sr-only">Admin token</label>
-        <input id="admin-token" type="password" autocomplete="off" spellcheck="false" required
-               placeholder="Admin token">
-        <button type="submit" class="primary">Sign in</button>
+      <form id="login-form">
+        <label for="admin-token">Admin token</label>
+        <input id="admin-token" type="password" autocomplete="off" spellcheck="false" required>
+        <button type="submit" class="primary wide">Sign in</button>
       </form>
       <p id="login-error" class="error-text" role="alert"></p>
     </section>
+  </div>
 
-    <div id="panels" hidden>
-      <section aria-labelledby="state-title">
-        <h2 id="state-title">Status</h2>
-        <div id="cards" class="cards"></div>
-      </section>
-
-      <div class="two-cols">
-        <section class="card" aria-labelledby="coll-title">
-          <div class="section-head">
-            <h2 id="coll-title">Collections</h2>
-          </div>
-          <div class="table-wrap">
-            <table id="coll-table">
-              <caption class="sr-only">Indexed and declared collections</caption>
-              <thead><tr><th scope="col">Name</th><th scope="col" class="num">Files</th>
-                <th scope="col" class="num">Chunks</th><th scope="col">Groups</th><th scope="col">Root</th>
-                <th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-              <tbody></tbody>
-            </table>
-          </div>
-          <h3>Indexing jobs</h3>
-          <ul id="jobs" class="jobs" aria-live="polite"></ul>
-        </section>
-
-        <section class="card" aria-labelledby="models-title">
-          <h2 id="models-title">LLM server models</h2>
-          <ul id="models" class="models"></ul>
-        </section>
+  <!-- Add / edit a source -->
+  <dialog id="source-form-dialog" class="form-dialog" aria-labelledby="sf-title">
+    <form id="source-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="sf-title">Add a source</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close"><span data-icon="close" aria-hidden="true"></span></button>
       </div>
+      <div id="sf-general" class="form-error" role="alert"></div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="sf-name">Name</label>
+          <input id="sf-name" name="name" autocomplete="off" spellcheck="false" aria-describedby="sf-name-hint sf-name-err">
+          <p id="sf-name-hint" class="hint">Lowercase, digits, <code>-</code>, <code>_</code>. Fixed once created.</p>
+          <p id="sf-name-err" class="field-error"></p>
+        </div>
+        <div class="field">
+          <label for="sf-schedule">Schedule</label>
+          <select id="sf-schedule" name="schedule" aria-describedby="sf-schedule-hint sf-schedule-err">
+            <option value="daily">Daily</option><option value="hourly">Hourly</option><option value="manual">Manual</option>
+          </select>
+          <p id="sf-schedule-hint" class="hint">Full rescan by the index timer, besides the watcher.</p>
+          <p id="sf-schedule-err" class="field-error"></p>
+        </div>
+        <div class="field span-2">
+          <label for="sf-path">Directory (absolute path)</label>
+          <div class="row">
+            <input id="sf-path" name="path" autocomplete="off" spellcheck="false" placeholder="/srv/docs" aria-describedby="sf-path-err sf-check">
+            <button type="button" id="sf-browse-btn" class="ghost" aria-haspopup="dialog">Browse…</button>
+            <button type="button" id="sf-check-btn" class="ghost">Check path</button>
+          </div>
+          <p id="sf-path-err" class="field-error"></p>
+          <div id="sf-check" class="check-result" aria-live="polite"></div>
+        </div>
+        <div class="field">
+          <label for="sf-groups">Groups</label>
+          <input id="sf-groups" name="groups" autocomplete="off" spellcheck="false" aria-describedby="sf-groups-hint sf-groups-err">
+          <p id="sf-groups-hint" class="hint">Comma separated. <code>public</code> = everyone.</p>
+          <p id="sf-groups-err" class="field-error"></p>
+        </div>
+        <div class="field">
+          <label for="sf-description">Description</label>
+          <input id="sf-description" name="description" autocomplete="off" aria-describedby="sf-description-err">
+          <p id="sf-description-err" class="field-error"></p>
+        </div>
+        <div class="field">
+          <label for="sf-include">Include globs</label>
+          <textarea id="sf-include" name="include" rows="2" spellcheck="false" aria-describedby="sf-include-hint sf-include-err"></textarea>
+          <p id="sf-include-hint" class="hint">One per line, e.g. <code>*.md</code>. Empty = all supported files.</p>
+          <p id="sf-include-err" class="field-error"></p>
+        </div>
+        <div class="field">
+          <label for="sf-exclude">Exclude globs</label>
+          <textarea id="sf-exclude" name="exclude" rows="2" spellcheck="false" aria-describedby="sf-exclude-hint sf-exclude-err"></textarea>
+          <p id="sf-exclude-hint" class="hint">One per line, e.g. <code>drafts/*</code>.</p>
+          <p id="sf-exclude-err" class="field-error"></p>
+        </div>
+        <div class="field span-2">
+          <label class="switch"><input id="sf-watch" name="watch" type="checkbox" checked>
+            <span class="switch-track" aria-hidden="true"></span>
+            <span>Watch for changes and reindex new or modified files automatically</span></label>
+          <p id="sf-watch-err" class="field-error"></p>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="ghost" data-close>Cancel</button>
+        <button type="submit" id="sf-submit" class="primary">Add and index</button>
+      </div>
+    </form>
+  </dialog>
 
-      <section class="card" aria-labelledby="cfg-title">
-        <div class="section-head">
-          <h2 id="cfg-title">Configuration</h2>
-          <span id="cfg-path" class="muted mono"></span>
-        </div>
-        <p class="hint">No secret in this file: a <code>*_env</code> key names the environment variable that holds the secret. Server-side validation, timestamped backup and atomic write; a service restart is required.</p>
-        <label for="cfg-editor" class="sr-only">TOML content of the configuration</label>
-        <textarea id="cfg-editor" class="editor" spellcheck="false" rows="22" aria-describedby="cfg-result"></textarea>
-        <div class="row end">
-          <button type="button" id="cfg-validate" class="ghost">Validate</button>
-          <button type="button" id="cfg-save" class="primary">Save</button>
-        </div>
-        <div id="cfg-result" class="result" role="status" aria-live="polite"></div>
-      </section>
+  <!-- Browse the directories visible to the service -->
+  <dialog id="browse-dialog" class="form-dialog browse-dialog" aria-labelledby="bd-title">
+    <div class="dialog-head">
+      <h2 id="bd-title">Choose a directory</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><span data-icon="close" aria-hidden="true"></span></button>
     </div>
-  </main>
+    <p id="bd-scope" class="hint"></p>
+    <nav id="bd-crumbs" class="crumbs mono" aria-label="Current directory"></nav>
+    <p id="bd-notice" class="field-error" role="status"></p>
+    <div id="bd-list" class="browse-list" tabindex="-1"></div>
+    <label class="check-line"><input id="bd-hidden" type="checkbox"> Show hidden directories</label>
+    <p id="bd-reason" class="hint" aria-live="polite"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" data-close>Cancel</button>
+      <button type="button" id="bd-select" class="primary">Select this directory</button>
+    </div>
+  </dialog>
+
+  <!-- Remove a source -->
+  <dialog id="remove-dialog" class="form-dialog narrow" aria-labelledby="rm-title" aria-describedby="rm-text">
+    <form id="remove-form">
+      <div class="dialog-head">
+        <h2 id="rm-title">Remove source</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close"><span data-icon="close" aria-hidden="true"></span></button>
+      </div>
+      <p id="rm-text"></p>
+      <label class="check-line"><input id="rm-purge" type="checkbox"> Also delete the indexed content (irreversible)</label>
+      <div id="rm-confirm-box" class="field" hidden>
+        <label for="rm-confirm">Type <strong id="rm-name"></strong> to confirm</label>
+        <input id="rm-confirm" autocomplete="off" spellcheck="false">
+      </div>
+      <div id="rm-error" class="form-error" role="alert"></div>
+      <div class="dialog-actions">
+        <button type="button" class="ghost" data-close>Cancel</button>
+        <button type="submit" id="rm-submit" class="danger">Remove</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Source viewer (citations) -->
+  <dialog id="source-dialog" aria-labelledby="source-title">
+    <div class="dialog-head">
+      <h2 id="source-title">Source</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><span data-icon="close" aria-hidden="true"></span></button>
+    </div>
+    <pre id="source-body" class="source-body" tabindex="0"></pre>
+  </dialog>
+  <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
+    <div class="dialog-head">
+      <h2 id="about-title">About</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><span data-icon="close" aria-hidden="true"></span></button>
+    </div>
+    <div class="about-body">
+      <img class="brand-mark huge" src="/static/brand/mark.svg" alt="" width="72" height="72">
+      <p class="about-name wordmark">local-rag</p>
+      <p class="muted">Local, sovereign retrieval-augmented generation.</p>
+      <dl class="kv about-kv">
+        <dt>Version</dt><dd id="about-version">—</dd>
+        <dt>Server uptime</dt><dd id="about-uptime">—</dd>
+        <dt>Index</dt><dd id="about-index">—</dd>
+      </dl>
+      <p class="muted small-text">Everything runs on this machine: documents, index and models stay local.</p>
+    </div>
+  </dialog>
 </body>
 </html>

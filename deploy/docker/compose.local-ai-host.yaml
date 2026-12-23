@@ -1,0 +1,35 @@
+# RAG without its own LLM: inference comes from local-ai INSTALLED on this host (systemd units).
+# Its runtimes listen on 127.0.0.1 only (llama.cpp :9931, vLLM :8000, Ollama :11434), so the RAG
+# container shares the host network, as in compose.host-llm.yaml. The API stays on 127.0.0.1 and
+# MCP over HTTP is not started (it would bind 0.0.0.0 on the host).
+#
+#   ./docker-up-without-llm.sh --local-ai-url http://127.0.0.1:9931/v1 --local-ai-key-file FILE
+#
+# Use it through deploy/docker/rag-local.sh, which prepares RAG_RUNTIME and the key file
+# (empty when the runtime needs no key, e.g. Ollama).
+services:
+  ollama:
+    profiles: [bundled-llm]           # not started
+  ollama-pull:
+    profiles: [bundled-llm]           # not started
+  local-rag:
+    depends_on: !reset {}
+    network_mode: host
+    ports: !reset []
+    command: ["local-rag", "up"]
+    environment:
+      LOCAL_RAG_LLM_URL: ${LLM_URL:-http://127.0.0.1:9931/v1}
+      LOCAL_RAG_EMBED_URL: ${EMBED_URL:-http://127.0.0.1:9931/v1}
+      LOCAL_RAG_LLM_KEY_FILE: /run/secrets/local_ai_key
+      LOCAL_RAG_EMBED_KEY_FILE: /run/secrets/local_ai_key
+      LOCAL_RAG_API_HOST: 127.0.0.1
+      LOCAL_RAG_API_PORT: ${RAG_PORT:-8780}
+    secrets: [local_ai_key]
+    volumes:
+      - rag-data-local-ai:/var/lib/local-rag
+
+secrets:
+  local_ai_key: {file: "${RAG_RUNTIME:?use deploy/docker/rag-local.sh}/secrets/local-ai.key"}
+
+volumes:
+  rag-data-local-ai:

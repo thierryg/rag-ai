@@ -441,6 +441,7 @@ def build_html(body: str, toc: str, index_html: str, counters: Counters, version
 <meta name="generator" content="tools/build_documentation.py"/>
 <style>{css}</style></head><body>
 <section class="cover">
+  <img class="cover-logo" src="{(ROOT / 'src' / 'local_rag' / 'api' / 'static' / 'brand' / 'mark.svg').as_uri()}" alt="local-rag logo"/>
   <p class="cover-kicker">Reference Documentation</p>
   <h1 class="cover-title">{TITLE}</h1>
   <p class="cover-subtitle">{html.escape(SUBTITLE)}</p>

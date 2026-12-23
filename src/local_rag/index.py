@@ -268,6 +268,8 @@ class LexicalIndex:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA journal_mode = WAL")
+        # Several writers may coexist (watcher, API reindex jobs, index timer): wait instead of failing.
+        self.conn.execute("PRAGMA busy_timeout = 30000")
         self._migrate()
 
     # -- schema ---------------------------------------------------------------
@@ -328,6 +330,83 @@ class LexicalIndex:
             self.conn.execute("DELETE FROM collections WHERE name = ?", (name,))
 
     # -- indexing ---------------------------------------------------------------
+    def _open_collection(self, root: Path | str, collection: str) -> Path:
+        """Resolve ``root``, validate ``collection`` and register it (same root only)."""
+        root = Path(root).resolve(strict=True)
+        if not root.is_dir():
+            raise IndexError_(f"{root} is not a directory")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}", collection):
+            raise IndexError_("invalid collection name (letters, digits, _ . -, 64 max)")
+        with self.conn:
+            existing = self.conn.execute("SELECT root FROM collections WHERE name = ?",
+                                         (collection,)).fetchone()
+            if existing and Path(existing["root"]) != root:
+                raise IndexError_(f"collection {collection!r} already points to {existing['root']}")
+            self.conn.execute("INSERT OR IGNORE INTO collections(name, root) VALUES (?, ?)",
+                              (collection, str(root)))
+        return root
+
+    def _index_file(self, path: Path, rel: str, collection: str, prev: sqlite3.Row | None,
+                    report: IndexReport, *, max_file_bytes: int, chunker: Chunker | None,
+                    include: Sequence[str] | None, exclude: Sequence[str] | None) -> bool:
+        """Index one candidate file. Returns ``True`` when ``rel`` stays in the index
+        (indexed or unchanged), ``False`` when the caller must drop any previous entry
+        (filtered, too large, unreadable, binary)."""
+        report.scanned += 1
+        if (include and not any(fnmatch(rel, pat) for pat in include)) or \
+                (exclude and any(fnmatch(rel, pat) for pat in exclude)):
+            report.skip("filtered")
+            return False
+        try:
+            st = path.stat()
+            if st.st_size > max_file_bytes:
+                report.skip("too_large")
+                return False
+            if prev and prev["size"] == st.st_size and prev["mtime"] == st.st_mtime:
+                report.unchanged += 1
+                return True
+            data = path.read_bytes()
+        except OSError as exc:
+            log.warning("cannot read %s: %s", path, exc)
+            report.skip("unreadable")
+            return False
+        if b"\x00" in data[:8192]:
+            report.skip("binary")
+            return False
+        digest = hashlib.sha256(data).hexdigest()
+        if prev and prev["sha256"] == digest:  # touched but identical content
+            with self.conn:
+                self.conn.execute("UPDATE files SET mtime = ? WHERE id = ?", (st.st_mtime, prev["id"]))
+            report.unchanged += 1
+            return True
+        text = _decode(data)
+        language = detect_language(path)
+        chunks = chunker(text, language, rel) if chunker else chunk_text(text, language)
+        with self.conn:  # one file = one transaction
+            if prev:
+                # Deleting the chunks cascades to their vectors (vectors.py): they are recomputed.
+                self.conn.execute("DELETE FROM chunks WHERE file_id = ?", (prev["id"],))
+                self.conn.execute("DELETE FROM files WHERE id = ?", (prev["id"],))
+            cur = self.conn.execute(
+                "INSERT INTO files(collection, path, sha256, size, mtime, language) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (collection, rel, digest, st.st_size, st.st_mtime, language))
+            self.conn.executemany(
+                "INSERT INTO chunks(file_id, ordinal, start_line, end_line, heading, content) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [(cur.lastrowid, c.ordinal, c.start_line, c.end_line, c.heading, c.content)
+                 for c in chunks])
+        report.indexed += 1
+        report.chunks += len(chunks)
+        return True
+
+    def _drop_files(self, rows: Sequence[sqlite3.Row]) -> int:
+        with self.conn:
+            for r in rows:
+                self.conn.execute("DELETE FROM chunks WHERE file_id = ?", (r["id"],))
+                self.conn.execute("DELETE FROM files WHERE id = ?", (r["id"],))
+        return len(rows)
+
     @_locked
     def index_directory(self, root: Path | str, collection: str, *,
                         excluded_dirs: frozenset[str] = DEFAULT_EXCLUDED_DIRS,
@@ -341,97 +420,158 @@ class LexicalIndex:
         ``include`` / ``exclude``: glob patterns (``fnmatch``) applied to the relative path;
         an excluded file that was already indexed is removed from the index.
         """
-        root = Path(root).resolve(strict=True)
-        if not root.is_dir():
-            raise IndexError_(f"{root} is not a directory")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}", collection):
-            raise IndexError_("invalid collection name (letters, digits, _ . -, 64 max)")
+        root = self._open_collection(root, collection)
         report = IndexReport(collection)
-        with self.conn:
-            existing = self.conn.execute("SELECT root FROM collections WHERE name = ?",
-                                         (collection,)).fetchone()
-            if existing and Path(existing["root"]) != root:
-                raise IndexError_(f"collection {collection!r} already points to {existing['root']}")
-            self.conn.execute("INSERT OR IGNORE INTO collections(name, root) VALUES (?, ?)",
-                              (collection, str(root)))
         known = {r["path"]: r for r in self.conn.execute(
             "SELECT id, path, sha256, size, mtime FROM files WHERE collection = ?", (collection,))}
         seen: set[str] = set()
         for path in self._walk(root, excluded_dirs, report):
-            report.scanned += 1
             rel = path.relative_to(root).as_posix()
-            if (include and not any(fnmatch(rel, pat) for pat in include)) or \
-                    (exclude and any(fnmatch(rel, pat) for pat in exclude)):
-                report.skip("filtered")
+            if self._index_file(path, rel, collection, known.get(rel), report, max_file_bytes=max_file_bytes,
+                                chunker=chunker, include=include, exclude=exclude):
+                seen.add(rel)
+        report.deleted = self._drop_files([r for p, r in known.items() if p not in seen])
+        return report
+
+    @_locked
+    def index_paths(self, root: Path | str, collection: str, paths: Sequence[Path | str], *,
+                    excluded_dirs: frozenset[str] = DEFAULT_EXCLUDED_DIRS,
+                    max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
+                    chunker: Chunker | None = None,
+                    include: Sequence[str] | None = None,
+                    exclude: Sequence[str] | None = None) -> IndexReport:
+        """Incremental update of only ``paths`` (absolute, or relative to ``root``).
+
+        Applies exactly the rules of ``index_directory`` (size/mtime/SHA-256 skip, binary
+        detection, size limit, ``include``/``exclude``, excluded directories, symbolic
+        links followed only inside the root), to the given paths only:
+
+        * an existing file is (re)indexed, or dropped if it is no longer eligible;
+        * an existing directory is walked: its files are (re)indexed and indexed files
+          under it that disappeared are dropped (a directory created already populated,
+          or moved into the root);
+        * a missing path is dropped together with every indexed file under that prefix
+          (file or directory deleted or moved away).
+
+        Paths outside the root are ignored (``skipped["outside_root"]``). Passing the root
+        itself is equivalent to ``index_directory``. Vectors of modified or deleted chunks
+        are removed by the delete cascade; new chunks wait in ``vectors.pending()``.
+        """
+        root = self._open_collection(root, collection)
+        report = IndexReport(collection)
+        rels: set[str] = set()
+        for raw in paths:
+            rel = self._relative(root, Path(raw))
+            if rel is None:
+                report.skip("outside_root")
+            elif rel == ".":
+                return self.index_directory(root, collection, excluded_dirs=excluded_dirs,
+                                            max_file_bytes=max_file_bytes, chunker=chunker,
+                                            include=include, exclude=exclude)
+            else:
+                rels.add(rel)
+        covered: list[str] = []          # directories already walked in this call
+        for rel in sorted(rels):
+            if any(rel.startswith(d + "/") for d in covered):
                 continue
-            try:
-                st = path.stat()
-                if st.st_size > max_file_bytes:
-                    report.skip("too_large")
+            path = root / rel
+            parts = rel.split("/")
+            if any(p in excluded_dirs for p in parts[:-1]) or not self._real_ancestors(root, path):
+                # Never reached by a full run: drop whatever is indexed there, if anything.
+                report.skip("excluded_dir")
+                report.deleted += self._drop_files(self._known_under(collection, rel))
+                continue
+            if path.is_dir() and not path.is_symlink():
+                covered.append(rel)
+                if parts[-1] in excluded_dirs:
+                    report.skip("excluded_dir")
+                    report.deleted += self._drop_files(self._known_under(collection, rel))
                     continue
-                prev = known.get(rel)
-                if prev and prev["size"] == st.st_size and prev["mtime"] == st.st_mtime:
-                    seen.add(rel)
-                    report.unchanged += 1
-                    continue
-                data = path.read_bytes()
-            except OSError as exc:
-                log.warning("cannot read %s: %s", path, exc)
-                report.skip("unreadable")
+                known = {r["path"]: r for r in self._known_under(collection, rel)}
+                seen: set[str] = set()
+                for f in self._walk(path, excluded_dirs, report, root=root):
+                    frel = f.relative_to(root).as_posix()
+                    if self._index_file(f, frel, collection, known.get(frel), report,
+                                        max_file_bytes=max_file_bytes, chunker=chunker,
+                                        include=include, exclude=exclude):
+                        seen.add(frel)
+                report.deleted += self._drop_files([r for p, r in known.items() if p not in seen])
                 continue
-            if b"\x00" in data[:8192]:
-                report.skip("binary")
+            known_rows = self._known_under(collection, rel)
+            prev = next((r for r in known_rows if r["path"] == rel), None)
+            # Entries below rel/: it was a directory and is now a file, or is gone.
+            report.deleted += self._drop_files([r for r in known_rows if r["path"] != rel])
+            if self._eligible(path, root, report) and \
+                    self._index_file(path, rel, collection, prev, report, max_file_bytes=max_file_bytes,
+                                     chunker=chunker, include=include, exclude=exclude):
                 continue
-            seen.add(rel)
-            digest = hashlib.sha256(data).hexdigest()
-            if prev and prev["sha256"] == digest:  # touched but identical content
-                with self.conn:
-                    self.conn.execute("UPDATE files SET mtime = ? WHERE id = ?", (st.st_mtime, prev["id"]))
-                report.unchanged += 1
-                continue
-            text = _decode(data)
-            language = detect_language(path)
-            chunks = chunker(text, language, rel) if chunker else chunk_text(text, language)
-            with self.conn:  # one file = one transaction
-                if prev:
-                    self.conn.execute("DELETE FROM chunks WHERE file_id = ?", (prev["id"],))
-                    self.conn.execute("DELETE FROM files WHERE id = ?", (prev["id"],))
-                cur = self.conn.execute(
-                    "INSERT INTO files(collection, path, sha256, size, mtime, language) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    (collection, rel, digest, st.st_size, st.st_mtime, language))
-                self.conn.executemany(
-                    "INSERT INTO chunks(file_id, ordinal, start_line, end_line, heading, content) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    [(cur.lastrowid, c.ordinal, c.start_line, c.end_line, c.heading, c.content)
-                     for c in chunks])
-            report.indexed += 1
-            report.chunks += len(chunks)
-        removed = [r for p, r in known.items() if p not in seen]
-        with self.conn:
-            for r in removed:
-                self.conn.execute("DELETE FROM chunks WHERE file_id = ?", (r["id"],))
-                self.conn.execute("DELETE FROM files WHERE id = ?", (r["id"],))
-        report.deleted = len(removed)
+            if prev is not None:
+                report.deleted += self._drop_files([prev])
         return report
 
     @staticmethod
-    def _walk(root: Path, excluded: frozenset[str], report: IndexReport) -> Iterator[Path]:
-        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+    def _relative(root: Path, path: Path) -> str | None:
+        """Path relative to ``root`` (already resolved), or ``None`` when outside.
+        The final component is never resolved: a deleted file or a symbolic link keeps
+        its own name. The parent is resolved as a fallback (unresolved root prefix)."""
+        if not path.is_absolute():
+            path = root / path
+        path = Path(os.path.normpath(path))
+        candidates = [path]
+        try:
+            candidates.append(path.parent.resolve() / path.name)
+        except OSError:
+            pass
+        for cand in candidates:
+            if cand == root:
+                return "."
+            if cand.is_relative_to(root):
+                return cand.relative_to(root).as_posix()
+        return None
+
+    @staticmethod
+    def _real_ancestors(root: Path, path: Path) -> bool:
+        """``False`` when a directory between ``root`` and ``path`` is a symbolic link:
+        ``os.walk(followlinks=False)`` never descends into it."""
+        cur = path.parent
+        while cur != root and cur.is_relative_to(root):
+            if cur.is_symlink():
+                return False
+            cur = cur.parent
+        return True
+
+    def _known_under(self, collection: str, rel: str) -> list[sqlite3.Row]:
+        """Indexed files whose path is ``rel`` or starts with ``rel/``."""
+        prefix = rel.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
+        return self.conn.execute(
+            "SELECT id, path, sha256, size, mtime FROM files WHERE collection = ? "
+            "AND (path = ? OR path LIKE ? ESCAPE '\\')", (collection, rel, prefix)).fetchall()
+
+    @staticmethod
+    def _eligible(p: Path, root: Path, report: IndexReport) -> bool:
+        """File rule shared by every walk: a regular file, or a symbolic link whose
+        target stays inside the root."""
+        if p.is_symlink():
+            try:
+                target = p.resolve(strict=True)
+            except OSError:
+                report.skip("broken_symlink")
+                return False
+            if not target.is_relative_to(root):
+                report.skip("symlink_outside_root")
+                return False
+        return p.is_file()
+
+    @classmethod
+    def _walk(cls, top: Path, excluded: frozenset[str], report: IndexReport, *,
+              root: Path | None = None) -> Iterator[Path]:
+        """Eligible files under ``top``; ``root`` (default ``top``) bounds symbolic links."""
+        root = root or top
+        for dirpath, dirnames, filenames in os.walk(top, followlinks=False):
             dirnames[:] = sorted(d for d in dirnames if d not in excluded)
             for name in sorted(filenames):
                 p = Path(dirpath) / name
-                if p.is_symlink():
-                    # Symbolic link: followed only if it stays inside the root.
-                    try:
-                        target = p.resolve(strict=True)
-                    except OSError:
-                        report.skip("broken_symlink")
-                        continue
-                    if not target.is_relative_to(root):
-                        report.skip("symlink_outside_root")
-                        continue
-                if p.is_file():
+                if cls._eligible(p, root, report):
                     yield p
 
     # -- search ------------------------------------------------------------------

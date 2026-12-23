@@ -147,3 +147,15 @@ name = "Linear prediction"
 aliases = ["predict_linear"]
 definition = "PromQL function that extrapolates a series with a linear regression over a time range; it predicts when a file system will be full."
 see_also = ["PromQL"]
+
+[[term]]
+name = "Heartbeat"
+aliases = ["heartbeat_at", "watch.heartbeat_s"]
+definition = "Timestamp a process refreshes at a fixed period to prove it is alive. The file watcher writes one to its status file every watch.heartbeat_s; local_rag_watch_up is 0 when it is older than three periods."
+see_also = ["Gauge", "Runbook"]
+
+[[term]]
+name = "Watch mode"
+aliases = ["local_rag_watch_mode"]
+definition = "Per-collection state of the file watcher: inotify (real time), poll (network or FUSE filesystem, or watch limit reached), disabled (watch = false), or error. The local_rag_watch_mode gauge is 1 for the current mode."
+see_also = ["Gauge", "Alerting rule"]

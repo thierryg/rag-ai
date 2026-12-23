@@ -7,6 +7,7 @@ local_rag_conf_dir: /etc/local-rag
 local_rag_data_dir: /var/lib/local-rag
 local_rag_unit_dir: /etc/systemd/system
 local_rag_nologin: /usr/sbin/nologin
+local_rag_sysctl_file: /etc/sysctl.d/90-local-rag-inotify.conf
 local_rag_secret_names: [LOCAL_RAG_API_TOKEN, LOCAL_RAG_ADMIN_TOKEN, LOCAL_RAG_MCP_TOKEN]
 
 # Files shipped in the repository next to this role (deploy/systemd, deploy/backup).
@@ -36,9 +37,11 @@ local_rag_secret_script: |
 local_rag_units: >-
   {{ ['local-rag-index.service', 'local-rag-index.timer', 'local-rag-backup.service', 'local-rag-backup.timer']
      + (('server' in local_rag_all_extras) | ternary(['local-rag-api.service'], []))
-     + (('mcp' in local_rag_all_extras) | ternary(['local-rag-mcp.service'], [])) }}
+     + (('mcp' in local_rag_all_extras) | ternary(['local-rag-mcp.service'], []))
+     + ['local-rag-watch.service'] }}
 local_rag_enabled_units: >-
   {{ (local_rag_index_timer_enabled | ternary(['local-rag-index.timer'], []))
      + (local_rag_backup_timer_enabled | ternary(['local-rag-backup.timer'], []))
+     + (local_rag_watch_enabled | ternary(['local-rag-watch.service'], []))
      + (('server' in local_rag_all_extras) | ternary(['local-rag-api.service'], []))
      + (('mcp' in local_rag_all_extras) | ternary(['local-rag-mcp.service'], [])) }}

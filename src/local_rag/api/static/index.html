@@ -6,6 +6,11 @@
   <meta name="color-scheme" content="light dark">
   <title>local-rag — webchat</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/static/brand/icon-180.png">
+  <link rel="manifest" href="/static/site.webmanifest">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1216" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/common.js" defer></script>
   <script src="/static/app.js" defer></script>
@@ -13,7 +18,7 @@
 <body class="chat">
   <a class="skip" href="#question">Skip to the question field</a>
   <header class="topbar">
-    <div class="brand"><span class="logo" aria-hidden="true">◆</span> local-rag <span class="muted">webchat</span></div>
+    <div class="brand"><img class="brand-mark" src="/static/brand/mark.svg" alt="" width="24" height="24"><span class="wordmark">local-rag</span> <span class="muted">webchat</span></div>
     <div class="topbar-actions">
       <span id="conn" class="pill" role="status">connecting…</span>
       <button type="button" id="token-btn" class="ghost">Token</button>

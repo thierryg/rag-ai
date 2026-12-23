@@ -28,6 +28,7 @@ while IFS= read -r v; do
     if grep -qF -- "$v" /tmp/run1.txt; then fail "a secret value was printed"; fi
 done < <(cut -d= -f2- /etc/local-rag/secrets.env)
 ls /etc/systemd/system/local-rag-*.service /etc/systemd/system/local-rag-*.timer >/dev/null
+[[ -f /etc/systemd/system/local-rag-watch.service ]] || fail "watch unit not installed"
 sha256sum /etc/local-rag/secrets.env /etc/local-rag/config.toml >/tmp/sums
 
 echo "### second run: idempotent"
@@ -50,6 +51,7 @@ echo "### uninstall keeps configuration and data"
 [[ ! -e /opt/local-rag/.venv ]] || fail "venv still present"
 [[ -f /etc/local-rag/secrets.env && -f /var/lib/local-rag/index.db ]] || fail "uninstall removed data"
 [[ ! -e /etc/systemd/system/local-rag-api.service ]] || fail "unit still present"
+[[ ! -e /etc/systemd/system/local-rag-watch.service ]] || fail "watch unit still present"
 
 echo "### purge without a terminal needs --yes-really-purge"
 rc=0; ./install.sh --system --yes --purge </dev/null >/dev/null 2>&1 || rc=$?
@@ -69,6 +71,7 @@ U=/home/rag-user
 grep -q "^db = \"$U/.local/share/local-rag/index.db\"" $U/.config/local-rag/config.toml || fail "user db path"
 grep -q "^code_grammar_dir = \"$U/.local/share/local-rag/grammars\"" $U/.config/local-rag/config.toml || fail "user grammar dir"
 [[ -f $U/.config/systemd/user/local-rag-api.service ]] || fail "user units"
+[[ -f $U/.config/systemd/user/local-rag-watch.service ]] || fail "user watch unit"
 runuser -u rag-user -- env HOME=$U NO_COLOR=1 $U/src/install.sh --user --yes --extras server >/tmp/user2.txt 2>&1
 changes=$(grep -c '^  + ' /tmp/user2.txt || true)
 [[ "$changes" == 1 ]] || { grep '^  + ' /tmp/user2.txt; fail "user rerun not idempotent ($changes)"; }

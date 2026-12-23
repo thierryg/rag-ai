@@ -6,6 +6,8 @@
 [paths]
 db = "{{ local_rag_data_dir }}/index.db"
 data_dir = "{{ local_rag_data_dir }}"
+# Sources added from the admin UI/API (the services cannot write to /etc).
+sources_file = "{{ local_rag_data_dir }}/sources.toml"
 
 [llm]
 base_url = {{ local_rag_llm_base_url | to_json }}
@@ -50,6 +52,8 @@ token_env = "LOCAL_RAG_MCP_TOKEN"
 
 [security]
 default_groups = {{ local_rag_default_groups | to_json }}
+# Allowed parents for sources added at run time ([] = anywhere readable, minus the denied paths).
+source_roots = {{ local_rag_source_roots | to_json }}
 {% if local_rag_users | length > 0 %}
 {# The reindexing timer runs as the service account: it must be an administrator. #}
 {% set users = local_rag_users | combine({local_rag_user: {'admin': true}}, recursive=true) %}
@@ -63,10 +67,17 @@ default_groups = {{ local_rag_default_groups | to_json }}
 {% else %}
 users = {}
 {% endif %}
+
+[watch]
+# inotify watcher (local-rag-watch.service); poll fallback for NFS, CIFS, sshfs, FUSE.
+enabled = {{ local_rag_watch_enabled | bool | to_json }}
+debounce_s = {{ local_rag_watch_debounce_s | float }}
+poll_fallback_s = {{ local_rag_watch_poll_fallback_s | int }}
+status_file = "{{ local_rag_data_dir }}/watch-status.json"
 {% for name, col in local_rag_collections | dictsort %}
 
 [collections.{{ name | to_json }}]
-{% for key in ['path', 'groups', 'include', 'exclude', 'schedule'] if key in col %}
+{% for key in ['path', 'groups', 'include', 'exclude', 'schedule', 'watch', 'description'] if key in col %}
 {{ key }} = {{ col[key] | to_json }}
 {% endfor %}
 {% endfor %}

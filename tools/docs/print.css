@@ -17,6 +17,7 @@ body { margin: 0; hyphens: auto; text-align: justify; }
 /* ---------- couverture ---------- */
 .cover { height: 297mm; box-sizing: border-box; padding: 70mm 22mm 0 24mm;
          background: #13294b; color: #fff; break-after: page; }
+.cover-logo { width: 30mm; height: 30mm; display: block; margin: -30mm 0 10mm 0; }
 .cover-kicker { font: 11pt "DejaVu Sans", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #9fc3ff; }
 .cover-title { font: bold 34pt "DejaVu Sans", sans-serif; margin: 6mm 0 4mm; color: #fff; string-set: none; }
 .cover-subtitle { font: 14pt "DejaVu Sans", sans-serif; color: #dbe7ff; max-width: 150mm; text-align: left; }

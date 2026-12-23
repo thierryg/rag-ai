@@ -12,6 +12,20 @@
     - local_rag_manage_services | bool
     - "'local-rag-api.service' in local_rag_enabled_units"
 
+- name: Restart local-rag-watch
+  ansible.builtin.systemd_service:
+    name: local-rag-watch.service
+    state: restarted
+  when:
+    - local_rag_manage_services | bool
+    - "'local-rag-watch.service' in local_rag_enabled_units"
+
+- name: Load inotify sysctl
+  # sysctl(8) from procps: applies the drop-in now; it is also read at every boot.
+  ansible.builtin.command:
+    argv: [sysctl, --load, "{{ local_rag_sysctl_file }}"]
+  changed_when: true
+
 - name: Restart local-rag-mcp
   ansible.builtin.systemd_service:
     name: local-rag-mcp.service

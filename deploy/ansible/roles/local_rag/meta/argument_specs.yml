@@ -41,6 +41,27 @@ argument_specs:
         type: bool
         default: true
         description: Enable the daily backup timer.
+      local_rag_watch_enabled:
+        type: bool
+        default: true
+        description:
+          - Enable local-rag-watch.service (inotify watcher, real-time reindexing of changed files).
+          - Also rendered as watch.enabled in config.toml.
+      local_rag_inotify_max_user_watches:
+        type: int
+        default: 0
+        description:
+          - Opt-in value for the fs.inotify.max_user_watches sysctl, written to /etc/sysctl.d/90-local-rag-inotify.conf
+            and applied with sysctl --load. Needs one watch per watched directory.
+          - 0 leaves the kernel setting untouched and removes the file if the role wrote it before.
+      local_rag_watch_debounce_s:
+        type: float
+        default: 2.0
+        description: Quiet period in seconds before a burst of file events is reindexed (watch.debounce_s).
+      local_rag_watch_poll_fallback_s:
+        type: int
+        default: 300
+        description: Polling interval in seconds for network or FUSE filesystems and when inotify watches run out.
       local_rag_secrets:
         type: dict
         default: {}
@@ -140,7 +161,14 @@ argument_specs:
       local_rag_collections:
         type: dict
         default: {}
-        description: Collections, name to {path, groups, include, exclude, schedule}; include and exclude are glob lists.
+        description:
+          - Collections, name to {path, groups, include, exclude, schedule, watch, description}.
+          - include and exclude are glob lists; watch (bool, default true) enables real-time reindexing.
+      local_rag_source_roots:
+        type: list
+        elements: str
+        default: []
+        description: Allowed parent directories for sources added at run time (security.source_roots); empty allows any readable path.
       local_rag_grammars:
         type: list
         elements: str

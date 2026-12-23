@@ -19,6 +19,26 @@
     - Reload systemd
     - Restart local-rag-api
     - Restart local-rag-mcp
+    - Restart local-rag-watch
+
+- name: Raise fs.inotify.max_user_watches (opt-in)
+  ansible.builtin.copy:
+    dest: "{{ local_rag_sysctl_file }}"
+    content: |
+      # Managed by the local_rag Ansible role (local_rag_inotify_max_user_watches).
+      # One inotify watch per watched directory; see docs/chapters/21-installation-operations.md.
+      fs.inotify.max_user_watches = {{ local_rag_inotify_max_user_watches | int }}
+    owner: root
+    group: root
+    mode: "0644"
+  when: local_rag_inotify_max_user_watches | int > 0
+  notify: Load inotify sysctl
+
+- name: Remove the inotify sysctl file when the opt-in is off
+  ansible.builtin.file:
+    path: "{{ local_rag_sysctl_file }}"
+    state: absent
+  when: local_rag_inotify_max_user_watches | int == 0
 
 - name: Apply systemd changes before enabling units
   ansible.builtin.meta: flush_handlers

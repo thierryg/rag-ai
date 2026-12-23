@@ -42,8 +42,9 @@ class JobAlreadyRunning(Exception):
 
 class IndexJobs:
     def __init__(self, run: Callable[[str, str], Any],
-                 on_done: Callable[[Job], None] | None = None) -> None:
-        self._run, self._on_done = run, on_done
+                 on_done: Callable[[Job], None] | None = None,
+                 on_start: Callable[[Job], None] | None = None) -> None:
+        self._run, self._on_done, self._on_start = run, on_done, on_start
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="local-rag-index")
@@ -64,6 +65,11 @@ class IndexJobs:
     def _execute(self, job: Job) -> None:
         job.state, job.started = "running", time.time()
         log.info("index_job_start", extra={"fields": {"job": job.id, "collection": job.collection}})
+        if self._on_start:
+            try:
+                self._on_start(job)
+            except Exception:
+                pass
         try:
             report = self._run(job.collection, job.path)
             job.report = dict(getattr(report, "__dict__", {}) or {}) or None

@@ -35,7 +35,7 @@ import os
 import sys
 from pathlib import Path
 
-from .config import ConfigError, default_db_path, load_config
+from .config import ConfigError, config_files, default_db_path, load_config
 from .embeddings import EmbeddingError
 from .index import IndexError_, SearchHit
 from .service import MODES, AccessDenied, Principal, RagService
@@ -75,13 +75,14 @@ def build_server(db_path: Path | None = None, *, service: RagService | None = No
 
     if service is None:
         try:
-            cfg = load_config()
+            files = config_files()
+            cfg = load_config(files)
         except ConfigError as exc:
             log.error("invalid configuration: %s", exc)
             raise
         if db_path is not None:
             cfg["paths"]["db"] = str(db_path)
-        service = RagService(cfg)
+        service = RagService(cfg, config_paths=files)
     svc = service
     who = principal or svc.local_principal(admin=False)
     log.info("MCP principal: %s, groups %s", who.name, sorted(who.groups))

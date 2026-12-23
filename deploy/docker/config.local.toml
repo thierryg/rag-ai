@@ -1,0 +1,60 @@
+# Configuration of the local test stack (deploy/docker/rag-local.sh, compose.local.yaml).
+# Same as config.toml, with two collections so that natural-language search can be tried on
+# documents and on source code separately:
+#   docs -> /sources/docs  (RAG_DOCS_DIR on the host, default: docs/chapters of this repository)
+#   code -> /sources/code  (RAG_CODE_DIR on the host, default: src/ of this repository)
+# Secrets are NOT here: they come from Docker secrets.
+
+[paths]
+db = "/var/lib/local-rag/index.db"
+data_dir = "/var/lib/local-rag"
+
+[llm]
+context_window = 8192
+max_tokens = 1024
+
+[embeddings]
+enabled = true
+# CPU-only hosts: a batch of 32 code chunks can take more than the default 120 s with bge-m3,
+# and a timed-out batch leaves the collection without vectors until the next rescan.
+# Small batches also let query embeddings interleave with indexing (search latency).
+batch_size = 8
+timeout_s = 600
+
+[rerank]
+# Used by the llama.cpp variant only (compose.llamacpp.yaml sets LOCAL_RAG_RERANK=true).
+# A cross-encoder costs about 1 to 2 s per passage on a laptop CPU (measured: 40 candidates of
+# 1,500 characters = 134 s, 8 candidates of 1,200 characters = 11 s with 12 threads on an
+# i7-1360P), so only the best hybrid candidates are rescored, truncated, with a 60 s budget.
+# On timeout the RRF order is kept. On a GPU or a server CPU, raise candidates (default 40).
+candidates = 8
+max_chars = 1200
+timeout_s = 60
+
+[api]
+host = "0.0.0.0"
+port = 8780
+allowed_origins = ["http://localhost:8780", "http://127.0.0.1:8780", "http://local-rag:8780"]
+
+[mcp]
+host = "0.0.0.0"
+port = 8765
+
+[security]
+source_roots = ["/sources"]
+
+[collections.docs]
+path = "/sources/docs"
+groups = ["public"]
+include = ["*.md", "*.markdown", "*.txt", "*.rst", "*.adoc", "*.org", "*.html", "*.toml", "*.yaml", "*.yml", "*.json"]
+watch = true
+schedule = "daily"
+
+[collections.code]
+path = "/sources/code"
+groups = ["public"]
+include = ["*.py", "*.c", "*.h", "*.cc", "*.cpp", "*.hpp", "*.go", "*.rs", "*.java", "*.kt", "*.ts", "*.tsx",
+           "*.js", "*.jsx", "*.sh", "*.rb", "*.php", "*.cs", "*.swift", "*.lua", "*.sql", "*.pas", "*.dpr",
+           "CMakeLists.txt", "Makefile", "Dockerfile"]
+watch = true
+schedule = "daily"

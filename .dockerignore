@@ -1,0 +1,8 @@
+# Build context: only what the image needs.
+**
+!pyproject.toml
+!README.md
+!src/
+!deploy/docker/docker-entrypoint.sh
+src/**/__pycache__
+src/*.egg-info

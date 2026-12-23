@@ -8,15 +8,20 @@ Two sources feed the metrics:
 
 * ``RagService`` events (§3.1), through :meth:`Metrics.on_event`, registered
   in ``service.listeners``;
-* the HTTP layer, through :meth:`Metrics.observe_http`.
+* the HTTP layer, through :meth:`Metrics.observe_http`;
+* the watcher status file (``watch.status_file``, CONTRACTS.md §2.1), read at
+  scrape time through :meth:`Metrics.set_watch_status`.
 """
 
 from __future__ import annotations
 
+import json
 import math
 import threading
 import time
 from collections.abc import Iterable
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
@@ -26,6 +31,11 @@ HTTP_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
 # Retrieval is fast; local LLM generation can take several minutes.
 RETRIEVAL_BUCKETS = (0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0)
 LLM_BUCKETS = (0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 300.0)
+# Watcher modes (CONTRACTS.md §2.1); local_rag_watch_mode carries one series per mode.
+WATCH_MODES = ("inotify", "poll", "disabled", "error")
+# The watcher is considered up while its heartbeat is younger than this many periods.
+WATCH_STALE_FACTOR = 3
+MAX_STATUS_BYTES = 4 * 1024 * 1024
 
 
 def _escape(value: str) -> str:
@@ -47,6 +57,61 @@ def _labels(names: tuple[str, ...], values: tuple[str, ...], extra: str = "") ->
     if extra:
         parts.append(extra)
     return "{" + ",".join(parts) + "}" if parts else ""
+
+
+# ----------------------------------------------------------------------------- watcher status file
+
+
+def to_timestamp(value: Any) -> float | None:
+    """Unix timestamp from a number or an ISO 8601 string (``None`` if absent or invalid)."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value) if math.isfinite(value) else None
+    if isinstance(value, str) and value.strip():
+        try:
+            return float(value)
+        except ValueError:
+            pass
+        try:
+            return datetime.fromisoformat(value.strip().replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+    return None
+
+
+def read_watch_status(path: str | Path) -> tuple[dict[str, Any] | None, str | None]:
+    """Content of the watcher status file and an error reason (``(None, reason)`` when unusable)."""
+    p = Path(path).expanduser()
+    try:
+        with open(p, "rb") as fh:
+            raw = fh.read(MAX_STATUS_BYTES + 1)
+    except FileNotFoundError:
+        return None, "no status file"
+    except OSError as exc:
+        return None, f"status file unreadable: {exc.strerror or exc}"
+    if len(raw) > MAX_STATUS_BYTES:
+        return None, "status file too large"
+    try:
+        data = json.loads(raw)
+    except (ValueError, UnicodeDecodeError) as exc:
+        return None, f"invalid status file: {exc}"
+    if not isinstance(data, dict):
+        return None, "invalid status file: a JSON object is expected"
+    if not isinstance(data.get("collections"), dict):
+        data["collections"] = {}
+    return data, None
+
+
+def watch_health(status: dict[str, Any] | None, heartbeat_s: float, now: float | None = None) -> dict[str, Any]:
+    """``{up, age_s, heartbeat_at}``: up while the heartbeat is younger than 3 x ``heartbeat_s``."""
+    now = time.time() if now is None else now
+    beat = to_timestamp((status or {}).get("heartbeat_at"))
+    if beat is None:
+        return {"up": False, "age_s": None, "heartbeat_at": None}
+    age = max(0.0, now - beat)
+    limit = WATCH_STALE_FACTOR * max(float(heartbeat_s or 0), 1.0)
+    return {"up": age < limit, "age_s": round(age, 1), "heartbeat_at": beat}
 
 
 class _Metric:
@@ -83,6 +148,14 @@ class Counter(_Metric):
         with self._lock:
             return self._values.get(self._key(labels), 0.0)
 
+    def total(self, **match: Any) -> float:
+        """Sum of the series whose labels contain ``match`` (every series without filter)."""
+        idx = {n: i for i, n in enumerate(self.labelnames)}
+        with self._lock:
+            return sum(v for k, v in self._values.items()
+                       if all(k[idx[n]] in (val if isinstance(val, (set, tuple, list)) else (str(val),))
+                              for n, val in match.items()))
+
     def render(self) -> list[str]:
         with self._lock:
             items = sorted(self._values.items())
@@ -101,6 +174,12 @@ class Gauge(Counter):
         key = self._key(labels)
         with self._lock:
             self._values[key] = self._values.get(key, 0.0) + amount
+
+    def remove(self, **labels: Any) -> None:
+        """Drop one series (for example a collection whose index content was deleted)."""
+        key = self._key(labels)
+        with self._lock:
+            self._values.pop(key, None)
 
     def replace_all(self, values: dict[tuple[str, ...], float]) -> None:
         """Atomically replace every series (removed collections included)."""
@@ -127,6 +206,10 @@ class Histogram(_Metric):
                 if value <= bound:
                     counts[i] += 1
             self._series[key] = (counts, total + value, n + 1)
+
+    def total_count(self) -> int:
+        with self._lock:
+            return sum(n for _, _, n in self._series.values())
 
     def count(self, **labels: Any) -> int:
         with self._lock:
@@ -175,10 +258,25 @@ class Metrics:
         self.index_files = Gauge("local_rag_index_files", "Indexed files per collection.", ("collection",))
         self.index_last_success = Gauge("local_rag_index_last_success_timestamp_seconds",
                                         "Unix timestamp of the last successful indexing run.", ("collection",))
+        self.watch_up = Gauge("local_rag_watch_up",
+                              "1 when the watcher heartbeat is younger than 3 x watch.heartbeat_s.")
+        self.watch_heartbeat = Gauge("local_rag_watch_heartbeat_timestamp_seconds",
+                                     "Unix timestamp of the last watcher heartbeat.")
+        self.watch_heartbeat.replace_all({})
+        self.watch_dirs = Gauge("local_rag_watch_watched_directories",
+                                "Directories watched per collection.", ("collection",))
+        self.watch_pending = Gauge("local_rag_watch_pending_paths",
+                                   "Changed paths waiting to be reindexed per collection.", ("collection",))
+        self.watch_last_event = Gauge("local_rag_watch_last_event_timestamp_seconds",
+                                      "Unix timestamp of the last file event per collection.", ("collection",))
+        self.watch_mode = Gauge("local_rag_watch_mode",
+                                "Watch mode per collection (1 for the current mode).", ("collection", "mode"))
         self._all: list[_Metric] = [
             self.build_info, self.http_requests, self.http_duration, self.retrieval_duration,
             self.llm_duration, self.llm_errors, self.llm_tokens, self.truncation, self.no_sources,
-            self.index_chunks, self.index_files, self.index_last_success]
+            self.index_chunks, self.index_files, self.index_last_success,
+            self.watch_up, self.watch_heartbeat, self.watch_dirs, self.watch_pending,
+            self.watch_last_event, self.watch_mode]
 
     # -- RagService events (§3.1) ----------------------------------------
     def on_event(self, event: str, data: dict[str, Any]) -> None:
@@ -222,6 +320,55 @@ class Metrics:
             files[key], chunks[key] = float(c.get("files", 0) or 0), float(c.get("chunks", 0) or 0)
         self.index_files.replace_all(files)
         self.index_chunks.replace_all(chunks)
+
+    def set_watch_status(self, status: dict[str, Any] | None, heartbeat_s: float,
+                         now: float | None = None) -> None:
+        """Watcher gauges from the status file content (``None``: file absent or unusable).
+
+        A missing file gives ``local_rag_watch_up 0`` and no per-collection series.
+        """
+        health = watch_health(status, heartbeat_s, now)
+        self.watch_up.set(1 if health["up"] else 0)
+        self.watch_heartbeat.replace_all({(): health["heartbeat_at"]} if health["heartbeat_at"] else {})
+        dirs: dict[tuple[str, ...], float] = {}
+        pending: dict[tuple[str, ...], float] = {}
+        last: dict[tuple[str, ...], float] = {}
+        modes: dict[tuple[str, ...], float] = {}
+        for name, coll in ((status or {}).get("collections") or {}).items():
+            if not isinstance(coll, dict):
+                continue
+            key = (str(name),)
+            for target, field_ in ((dirs, "watched_dirs"), (pending, "pending")):
+                value = coll.get(field_)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    target[key] = float(value)
+            ts = to_timestamp(coll.get("last_event_at"))
+            if ts is not None:
+                last[key] = ts
+            current = coll.get("mode")
+            for mode in WATCH_MODES:
+                modes[(str(name), mode)] = 1.0 if current == mode else 0.0
+        self.watch_dirs.replace_all(dirs)
+        self.watch_pending.replace_all(pending)
+        self.watch_last_event.replace_all(last)
+        self.watch_mode.replace_all(modes)
+
+    def snapshot(self) -> dict[str, Any]:
+        """Cumulative counters since process start, as JSON for the admin dashboard."""
+        ask_routes = ("/api/v1/ask", "/v1/chat/completions")
+        return {
+            "ts": time.time(),
+            "http_requests": self.http_requests.total(),
+            "http_errors": self.http_requests.total(status=tuple(str(c) for c in range(500, 600))),
+            "questions": self.http_requests.total(route=ask_routes, method="POST"),
+            "searches": self.http_requests.total(route="/api/v1/search", method="POST"),
+            "retrievals": self.retrieval_duration.total_count(),
+            "llm_requests": self.llm_duration.total_count(),
+            "llm_errors": self.llm_errors.total(),
+            "answers_without_sources": self.no_sources.total(),
+            "tokens_prompt": self.llm_tokens.total(type="prompt"),
+            "tokens_completion": self.llm_tokens.total(type="completion"),
+        }
 
     # -- exposition ----------------------------------------------------------------
     def render(self) -> str:
